@@ -1,5 +1,43 @@
 # H1 film Lambda integration
 
+## First-person camera at zero health (2026-11-28)
+
+Halo can leave a player in control of a biped with exactly zero body health.
+The exporter now checks the owned biped's engine death flag before sampling
+its first-person eye. The viewer uses the unit reference and respawn state
+to keep the weapon, reticle and shield meter visible at zero health.
+
+Release `20261128-r1` introduces exporter 46 for the early host engines, 53
+for Beta 6–8, and 47 for the separate Beta 5 client. Its registry retains all
+129 preceding exporters. The API reuses an automatic highlight's share link
+when the regenerated replay identifies the same source, player, interval and
+kills. The last published clip stays available during extraction.
+
+Dev policy 52 activated the new image after the deployed API (version 362)
+accepted initial, full-reparse and viewer-rebuild callbacks for all 26 films
+and the separate Beta 5 client flow. The parent invokes world worker version 6.
+Only replay `3e1e9d1d-8f79-4c49-a282-c31544bf0b55` was reparsed. All five
+tracks verified across 435,702 frames and 3,635 recorded hashes. The native
+statistics, scoreboard, graph and occupancy hashes matched the prior generation.
+
+Oz's share link now serves generation 2 and its new thumbnail. All 1,119 player
+frames match the source client track, with a distinct recorded eye position on
+every frame. Desktop and mobile Chrome show the pistol kill at frame 360 and the
+sniper double kill at 638, including the weapon reticle, zero health and live
+shields. The next death at host tick 49,832 shows a five-second respawn. Both
+other highlights in the match retained their URLs and original clip bytes.
+[Regenerated clip](https://dev.halospawns.com/clips/1ed27f11-8c20-4904-9b45-00e686ec6fdd)
+
+The scoped and full dev plans were `./scripts/plan.ps1 dev map-processing`
+and `./scripts/plan.ps1 dev`. The promotion command
+`./scripts/promote-h1-film.ps1 -Stack dev` applied the saved `worlds.planfile`
+and `worker.planfile` with `terraform -chdir=components/terraform/map-processing apply -no-color`.
+It updated the two functions and the parent's permission to invoke the new world
+version. The saved `app-api` plan refreshed only the API version output to 362.
+Both post-deployment plan commands passed with no changes. The film and
+dead-letter queues were empty after the recut. [API release](https://github.com/Mintograde/halospawns-api/actions/runs/46186163003)
+and [viewer release](https://github.com/Mintograde/halospawns-svelte/actions/runs/46185635780).
+
 ## Dev batch capacity (2026-11-28)
 
 The dev film queue admits 16 conversions at a time. Each can dispatch up to

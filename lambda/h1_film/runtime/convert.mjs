@@ -199,7 +199,9 @@ async function convertAttempt(options, opening) {
   request.source_viewer_only = Boolean(values['source-viewer-only']);
   request.sniper_evidence = profile.exporter_revision >= 42;
   const matchEngine = ['beta6','beta7','beta8'].includes(profile.port);
-  if (profile.exporter_revision >= (matchEngine ? 52 : 45)) request.compact_world = true;
+  if (matchEngine ? profile.exporter_revision >= 52 : !values['client-view'] && profile.exporter_revision >= 45) {
+    request.compact_world = true;
+  }
   if (matchEngine && profile.exporter_revision >= 45 && values['client-view']) request.sniper_zoom_anchors = true;
   request.incremental_state = !values['generic-state'];
   request.typed_poses = !values['generic-poses'];

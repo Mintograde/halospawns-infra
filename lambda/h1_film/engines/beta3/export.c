@@ -5,6 +5,7 @@
 #include <windows.h>
 #include "headers/data_array.h"
 #include "headers/object_header_datum.h"
+#include "headers/object_damage_flags.h"
 #include "headers/player_datum.h"
 #include "headers/biped_datum.h"
 #include "headers/weapon_datum.h"
@@ -177,9 +178,9 @@ static void player(int slot, const player_datum *p)
         vector("xaim1", "yaim1", "zaim1", b->unit.aiming_vector.n);
         vector("looking_vector_x", "looking_vector_y", "looking_vector_z", b->unit.looking_vector.n);
         vector("object_up_x", "object_up_y", "object_up_z", b->object.up.n);
-        /* The deterministic eye includes crouch and parent seats. Dead units can
-         * have absent head markers, so leave their camera absent. */
-        if (p->unit_index != -1 && b->object.body_vitality > 0.0f) {
+        /* A living unit can have exactly zero body vitality. Only ask the
+         * engine for an eye while the player still owns a living biped. */
+        if (p->unit_index != -1 && !(b->object.damage_flags & (1u << _object_dead_bit))) {
             first_person_camera_for_unit_and_vector(body_reference, &b->unit.aiming_vector, &camera);
             vector("camera_x", "camera_y", "camera_z", camera.focus_position.n);
         }

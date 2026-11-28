@@ -7,7 +7,7 @@ const registry=JSON.parse(readFileSync(new URL('../profiles/registry.json',impor
 const profile='h1-performance-beta5-p9818-wasm-v1';
 const manifest=r=>createReleaseManifest(r,'20261101-r1','sha256:'+'a'.repeat(64));
 
-test('compact world defaults retain the exact previous simulator, viewer, analytics and standalone client',()=>{
+test('compact world recipes retain the exact previous simulator, viewer and analytics',()=>{
   const release=manifest(registry);
   for(const {id,port} of registry.profiles) {
     const revisions={beta6:[50,52],beta7:[50,52],beta8:[51,52]};
@@ -15,16 +15,33 @@ test('compact world defaults retain the exact previous simulator, viewer, analyt
     const exporter=revision=>registry.exporters.find(e=>e.engine_profile===id&&e.revision===revision);
     assert.deepEqual(exporter(next),{...exporter(previous),revision:next});
     const recipe=release.recipes[id].find(r=>r.exporter_revision===previous);
-    assert.deepEqual(release.defaults[id],{...recipe,exporter_revision:next});
+    assert.deepEqual(release.recipes[id].find(r=>r.exporter_revision===next),{...recipe,exporter_revision:next});
   }
-  assert.equal(release.client_view_recipes[profile].at(-1).exporter_revision,41);
+  assert.ok(release.client_view_recipes[profile].some(r=>r.exporter_revision===41));
+});
+
+test('living-unit camera recipes change only the exporter binary for every host and separate client',()=>{
+  const release=manifest(registry);
+  for(const {id,port} of registry.profiles) {
+    const match=['beta6','beta7','beta8'].includes(port);
+    const [prior,next]=match?[52,53]:[45,46];
+    const binary=revision=>registry.exporters.find(e=>e.engine_profile===id&&e.revision===revision);
+    const recipe=release.recipes[id].find(r=>r.exporter_revision===prior);
+    assert.deepEqual(release.defaults[id],{...recipe,exporter_revision:next});
+    assert.notEqual(binary(next).wasm_sha256,binary(prior).wasm_sha256);
+    assert.deepEqual(binary(next),{...binary(prior),revision:next,wasm_sha256:binary(next).wasm_sha256});
+  }
+  const clients=release.client_view_recipes[profile];
+  assert.deepEqual(clients.at(-1),{...clients.find(r=>r.exporter_revision===41),exporter_revision:47});
+  const beta5=registry.exporters.filter(e=>e.engine_profile===profile);
+  assert.deepEqual(beta5.find(e=>e.revision===47),{...beta5.find(e=>e.revision===46),revision:47});
 });
 
 test('every damage-aware sniper recipe retains the preceding discharge and impact recipes',()=>{
   for (const p of registry.profiles) {
     const revisions=registry.processing.recipes[p.id].map(r=>r.exporter_revision);
     const extended = ['beta6','beta7','beta8'].includes(p.port);
-    assert.deepEqual(revisions.filter(r=>r>=42&&r<=46),extended ? [42,43,44,45,46] : [42,43,44,45]);
+    assert.deepEqual(revisions.filter(r=>r>=42&&r<=(extended?46:45)),extended ? [42,43,44,45,46] : [42,43,44,45]);
   }
   for (const requirement of ['sniper','sniper_evidence','sniper_damage','sniper_zoom_reset','verified_pov_recovery']) {
     const r=structuredClone(registry);
@@ -68,7 +85,7 @@ test('melee defaults retain old recipes and require the new reader',()=>{
 
 test('client release keeps authoritative defaults and registers its separate recipe',()=>{
   const value=manifest(registry);
-  assert.equal(value.defaults[profile].exporter_revision,45);
+  assert.equal(value.defaults[profile].exporter_revision,46);
   assert.equal(value.client_view_recipes[profile][0].exporter_revision,13);
   for(const mutate of [
     r=>r.processing.recipes[profile].push(r.processing.client_view_recipes[profile][0]),
@@ -88,8 +105,8 @@ test('historical manifests do not acquire a client recipe field',()=>{
 
 test('compatible client default retains the older Beta 6 recipes and exact simulation binaries',()=>{
   const id='h1-performance-beta6-p9839-wasm-v1',value=manifest(registry);
-  assert.deepEqual(value.defaults[id],{exporter_revision:52,analytics_revision:5,viewer_revision:15,max_players:16});
-  assert.deepEqual(value.recipes[id].map(r=>[r.exporter_revision,r.viewer_revision]),[[14,6],[15,6],[16,7],[17,8],[18,9],[19,9],[20,9],[21,9],[22,10],[23,10],[24,10],[26,10],[27,10],[28,10],[29,10],[30,10],[32,10],[34,10],[36,10],[37,10],[38,10],[39,10],[40,14],[42,14],[43,14],[44,14],[45,14],[46,14],[50,15],[52,15]]);
+  assert.deepEqual(value.defaults[id],{exporter_revision:53,analytics_revision:5,viewer_revision:15,max_players:16});
+  assert.deepEqual(value.recipes[id].map(r=>[r.exporter_revision,r.viewer_revision]),[[14,6],[15,6],[16,7],[17,8],[18,9],[19,9],[20,9],[21,9],[22,10],[23,10],[24,10],[26,10],[27,10],[28,10],[29,10],[30,10],[32,10],[34,10],[36,10],[37,10],[38,10],[39,10],[40,14],[42,14],[43,14],[44,14],[45,14],[46,14],[50,15],[52,15],[53,15]]);
   const old=registry.exporters.find(e=>e.engine_profile===id&&e.revision===16);
   assert.deepEqual(registry.exporters.find(e=>e.engine_profile===id&&e.revision===17),{...old,revision:17});
   assert.deepEqual(registry.exporters.find(e=>e.engine_profile===id&&e.revision===18),{...old,revision:18});
@@ -164,7 +181,7 @@ test('spawn event recipes require a compatible reader and retain the prior host 
     const old=registry.processing.recipes[p.id].find(r=>r.exporter_revision===30);
     assert.deepEqual(registry.processing.recipes[p.id].find(r=>r.exporter_revision===32),{...old,exporter_revision:32});
   }
-  assert.equal(registry.processing.client_view_recipes[profile].at(-1).exporter_revision,41);
+  assert.equal(registry.processing.client_view_recipes[profile].at(-1).exporter_revision,47);
 });
 
 test('large matches use a new Beta 7 recipe with unchanged binaries and a required reader',()=>{
@@ -196,7 +213,7 @@ test('neutral baseline definition adds recipes without changing retained engine 
     const r=structuredClone(registry);r.processing.requirements.spawn_neutral_baseline=wrong;
     assert.throws(()=>manifest(r));
   }
-  assert.equal(registry.processing.client_view_recipes[profile].at(-1).exporter_revision,41);
+  assert.equal(registry.processing.client_view_recipes[profile].at(-1).exporter_revision,47);
 });
 
 test('Beta 8 binds the exact new source, protocol, recipe and reader without altering old defaults',()=>{
@@ -204,7 +221,7 @@ test('Beta 8 binds the exact new source, protocol, recipe and reader without alt
   const p=registry.profiles.find(p=>p.id===id);
   assert.equal(p.source.git_commit,'3194e680896cead7326c2a3fcb9e35e85de1d7cc');
   assert.equal(p.protocol_revision,9848);
-  assert.deepEqual(value.defaults[id],{exporter_revision:52,analytics_revision:5,viewer_revision:15,max_players:16});
+  assert.deepEqual(value.defaults[id],{exporter_revision:53,analytics_revision:5,viewer_revision:15,max_players:16});
   const prior=registry.exporters.find(e=>e.engine_profile===id&&e.revision===50);
   assert.deepEqual(registry.exporters.find(e=>e.engine_profile===id&&e.revision===51),{...prior,revision:51});
   const old=registry.exporters.find(e=>e.engine_profile===id&&e.revision===46);
@@ -216,6 +233,7 @@ test('Beta 8 binds the exact new source, protocol, recipe and reader without alt
     ...[40,42,43,44,45,46,47,48,49].map(exporter_revision=>({...value.defaults[id],exporter_revision,viewer_revision:14})),
     {...value.defaults[id],exporter_revision:50},
     {...value.defaults[id],exporter_revision:51},
+    {...value.defaults[id],exporter_revision:52},
     value.defaults[id]
   ]);
   for(const mutate of [
@@ -229,7 +247,7 @@ test('Beta 8 binds the exact new source, protocol, recipe and reader without alt
 test('remote melee defaults require their reader and retain all previous recipes',()=>{
   const value=manifest(registry);
   for(const p of registry.profiles.filter(p=>['beta5','beta6','beta7','beta8'].includes(p.port))) {
-    assert.equal(value.defaults[p.id].exporter_revision,{beta5:45,beta6:52,beta7:52,beta8:52}[p.port]);
+    assert.equal(value.defaults[p.id].exporter_revision,{beta5:46,beta6:53,beta7:53,beta8:53}[p.port]);
     assert.ok(value.recipes[p.id].some(r=>r.exporter_revision===(p.port==='beta8'?35:34)));
   }
   const bad=structuredClone(registry);delete bad.processing.requirements.remote_melee_timing;

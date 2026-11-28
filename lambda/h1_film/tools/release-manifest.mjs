@@ -33,7 +33,7 @@ export function createReleaseManifest(registry, releaseId, imageDigest) {
       if(recipe.exporter_revision>=42) assert.equal(requirements.sniper,'halospawns.h1SniperKills.v1');
       if(recipe.exporter_revision>=43) assert.equal(requirements.sniper_evidence,'halospawns.h1SniperKills.v2');
       if(recipe.exporter_revision>=45) assert.equal(requirements.sniper_zoom_reset,'halospawns.h1SniperZoomReset.v1');
-      if(recipe.exporter_revision>=46) {
+      if(recipe.exporter_revision>=46 && ['beta6','beta7','beta8'].includes(profile.port)) {
         assert.equal(requirements.verified_pov_recovery,'halospawns.h1VerifiedPovRecovery.v1');
         assert.ok([14,15].includes(recipe.viewer_revision));
       }
@@ -61,7 +61,7 @@ export function createReleaseManifest(registry, releaseId, imageDigest) {
         assert.equal(requirements.network_host_bots,'halospawns.h1NetworkHostBots.v1');
       }
       if(recipe.viewer_revision<14)assert.equal(profile.port==='beta8',recipe.viewer_revision===13);
-      if(profile.port==='beta8') assert.ok([35,36,37,38,39,40,42,43,44,45,46,47,48,49,50,51,52].includes(recipe.exporter_revision));
+      if(profile.port==='beta8') assert.ok([35,36,37,38,39,40,42,43,44,45,46,47,48,49,50,51,52,53].includes(recipe.exporter_revision));
       if(recipe.viewer_revision<14)assert.equal(profile.port==='beta7',[11,12].includes(recipe.viewer_revision));
       if(profile.port==='beta7')assert.equal(recipe.exporter_revision>=33,[12,14,15].includes(recipe.viewer_revision));
       if(recipe.viewer_revision===12)assert.equal(requirements.large_match_replay,'halospawns.h1MatchReplay.v7');
