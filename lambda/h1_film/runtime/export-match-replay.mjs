@@ -8,7 +8,7 @@ import {readClientAccount,readHostLedger} from './format3-diagnostics.mjs';
 import {readRawPad} from './format3-pad.mjs';
 import {recordedNetwork} from './recorded-network.mjs';
 import {writeMatchReplay} from './pack-match-replay.mjs';
-import {RECHECK_CLIENT_MATCH_EXPORTER,unsupportedClientBuild} from './client-build.mjs';
+import {RECHECK_CLIENT_MATCH_EXPORTER,clientTextSettingsRate,unsupportedClientBuild} from './client-build.mjs';
 import {profileById,BUILD_MATCHING} from './profiles.mjs';
 import {readEnvelope} from './film.mjs';
 import {completedClientDesync} from './client-desync.mjs';
@@ -154,7 +154,8 @@ export async function exportMatchReplay({film,directory,hostWorld,hostWorldSha25
       if (flags === 1) {
         assert.equal(c.status, 'unavailable');
         const envelope = await readEnvelope(join(directory,c.id+'.h1film'), {
-          allowClientView:true, allowCappedClientNetwork:true, allowTextClientSettings:true, botAwareHost:true,
+          allowClientView:true, allowCappedClientNetwork:true, botAwareHost:true,
+          textClientSettingsRate:clientTextSettingsRate(report.exporter_revision, match.host.tick_rate),
           allowMissingTextSettingsId:report.exporter_revision >= RECHECK_CLIENT_MATCH_EXPORTER && c.envelope.text_settings_options_bytes === 13368,
         });
         assert.deepEqual(c.envelope,envelope);

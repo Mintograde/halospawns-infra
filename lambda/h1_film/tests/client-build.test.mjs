@@ -70,6 +70,14 @@ test('a verified Beta 8 host can select its pinned engine for its own unlabeled 
   const selected = selectProfile(film,undefined,undefined,playback);
   assert.equal(selected.id,beta8.id);
   assert.equal(selected.tick_rate,30);
+  const textFilm = {...film,text_settings_options_bytes:13368};
+  const textPlayback = revision => ({embeddedClient:true,exporterRevision:revision,
+    verifiedClientHost:hostForEmptyClientBuild({...report,exporter_revision:revision},host,0)});
+  assert.throws(()=>selectProfile(textFilm,undefined,undefined,textPlayback(53)),/Unsupported film engine/);
+  assert.equal(textPlayback(54).verifiedClientHost.tick_rate,30);
+  assert.equal(selectProfile(textFilm,undefined,undefined,textPlayback(54)).tick_rate,30);
+  for (const change of [{match_id:'0000000000000000'},{match_id:'9123456789abcdef'},{recorded_local_player_mask:0}])
+    assert.throws(()=>selectProfile({...textFilm,...change},undefined,undefined,textPlayback(54)),/Unsupported film engine/);
   const map = {engine_profile:beta8.id, scenario:'prisoner', size_bytes:1024, sha256:'a'.repeat(64)};
   assert.deepEqual(resolveMap(selected,film,{schema:'halospawns.h1FilmMapCatalog.v1',maps:[map]},undefined,playback),map);
   assert.equal(film.build,'');

@@ -4,11 +4,12 @@ import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {readEnvelope,verifyPlayback} from '../runtime/adapters/beta8-v3-120.mjs';
+import {clientTextSettingsRate} from '../runtime/client-build.mjs';
 import {fnv1a} from '../runtime/format3-codec.mjs';
 
 // Minimal envelope fixtures exercise the real section/roster/network reader.
 // The opaque tick payload is only for inspection, not simulation.
-function fixture({network=true,client=false,bots=0,players=3,records=[],settings,startBots}={}) {
+function fixture({network=true,client=false,bots=0,players=3,records=[],settings,startBots,textOptions=false}={}) {
   const head=Buffer.alloc(504),parts=[head];let length=head.length;
   const u=(at,value)=>head.writeUInt32LE(value,at);
   for(const [at,value] of [[0,0x314d4c46],[4,3],[8,9848],[12,120],[20,32],[24,4],
@@ -16,10 +17,15 @@ function fixture({network=true,client=false,bots=0,players=3,records=[],settings
     [100,network?1:players],[124,network?players:0],[488,1]])u(at,value);
   head.write('dread',128);head.write('FFA 50',256);head.write('Linux server',384);
   const append=(bytes,offset,size)=>{u(offset,length);if(size!==undefined)u(size,bytes.length);parts.push(bytes);length+=bytes.length;};
-  const options=Buffer.alloc(bots?13364:13360);
+  const options=Buffer.alloc(textOptions?13368:bots?13364:13360);
   if(bots)options.writeUInt32LE(bots,13360);
   append(options,72,16);
   append(Buffer.from(settings??`[tuning]\nbots=${bots}\nbot_skill=2\nbot_teams=auto\n`),76,80);
+  if (textOptions) {
+    head.fill(0,384,448);
+    append(Buffer.alloc(440),84,88);
+    append(Buffer.from('[game]\nname=FFA 50\n'),92,96);
+  }
   if(network) {
     const roster=Buffer.alloc(464);roster.writeUInt32LE(0x52545352);roster.writeUInt32LE(players,4);
     for(let i=0;i<players;i++){roster[16+i*28]=i;roster[17+i*28]=255;}
@@ -52,6 +58,29 @@ async function inspect(bytes,check) {
   finally {await rm(dir,{recursive:true,force:true});}
 }
 const read=bytes=>inspect(bytes,path=>readEnvelope(path,{allowClientView:true}));
+
+test('alternate client options require the reviewed recipe for the recorded rate', async () => {
+  const bytes = fixture({client:true,textOptions:true});
+  const check = (rate, revision, options={}) => inspect(bytes, path => readEnvelope(path, {
+    allowClientView:true, textClientSettingsRate:clientTextSettingsRate(revision,rate), ...options,
+  }));
+  for (const [rate,firstRevision] of [[30,54],[120,49]]) {
+    bytes.writeUInt32LE(rate,12);
+    await assert.rejects(check(rate,firstRevision-1),/options layout/);
+    await assert.rejects(check(rate===30?120:30,54),/options layout/);
+    await assert.rejects(check(rate,54,{allowClientView:false}),/options layout/);
+    assert.equal((await check(rate,firstRevision)).text_settings_options_bytes,13368);
+    bytes.writeBigUInt64LE(0n,488);
+    await assert.rejects(check(rate,54),/options layout/);
+    assert.equal((await check(rate,54,{allowMissingTextSettingsId:true})).tick_rate,rate);
+    bytes.writeBigUInt64LE(1n,488);
+    bytes.write('X',384);
+    await assert.rejects(check(rate,54),/options layout/);
+    bytes[384]=0;
+  }
+  bytes.writeUInt32LE(60,12);
+  await assert.rejects(check(60,54),/film layout/);
+});
 
 test('only the embedded client policy admits the exact capped flag after validating the remaining stream',async()=>{
   const admitted=bytes=>inspect(bytes,path=>readEnvelope(path,{allowClientView:true,allowCappedClientNetwork:true}));

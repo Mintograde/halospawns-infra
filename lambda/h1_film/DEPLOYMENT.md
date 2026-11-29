@@ -1,5 +1,57 @@
 # H1 film Lambda integration
 
+## Beta 8 embedded clients with text settings at 30 Hz (2026-11-29)
+
+The Prisoner and Chillout uploads both contained a client recorded by nexy dre
+with an empty build label, 13,368 bytes of options and a 30 Hz clock. Exporter
+53 rejected this options layout after verifying each host. Exporter 54 uses the
+verified host's rate to read the client's settings and gametype text, then runs
+the usual playback checks. Its Beta 8 simulator binaries match exporter 53.
+[Compatibility details](COMPATIBILITY.md)
+
+Release `20261129-r1` adds this recipe to the seven-profile registry. All 137
+earlier exporters remain available. The packaged release exercised both films
+and 26 earlier cases through initial conversion, full reparse and viewer
+rebuild, plus the separate Beta 5 client flow. All 26 earlier cases produced
+the same viewer files, spatial artifacts, game data and statistics.
+
+Dev API 363 accepted the callbacks for all 28 films and the separate client.
+The first live worker health check verified seven profiles and 138 exporters.
+Policy 53 selected the release, using world worker version 7. Each recovery
+processed the original version's bytes through a fresh upload and four remote
+client workers. The original failed rows still carry their exporter-53 recipe.
+[API release](https://github.com/Mintograde/halospawns-api/actions/runs/46227507174)
+
+| Film | Original upload | Recovery upload | Verified perspectives |
+| --- | --- | --- | --- |
+| [Prisoner, 43–50](https://dev.halospawns.com/viewer/replay/14f3b060-1a29-47be-9f8c-61735b2e1340) | `907c5244-efa2-446d-ad80-ef9759436f41` | `56a1ad9c-e933-5c4e-b702-0d6d58ff3633` | All five, 88,426 frames and 740 recorded hashes |
+| [Chillout, 46–50](https://dev.halospawns.com/viewer/replay/46817bab-48cb-4be1-94ed-8efacb5e5a6f) | `75a019fa-ac9d-41ae-afbd-09fc5027a58d` | `8b13b50c-66fc-5a5f-9ec7-3d66991a48a4` | Host and Dr.Clean, 47,754 frames and 398 recorded hashes |
+
+On Chillout, nexy dre, kg and Gatsby each differed at update 21,000 (11:40)
+on one of 199 hash checks. The viewer labels these clients 1–3 as unavailable
+and desynchronized. Desktop and mobile Chrome played, paused, sought and
+switched through every available perspective on both replays. The CDN served
+the expected full-file hashes and byte ranges.
+Earlier selections and history matched the pre-deployment snapshot. The two
+recoveries added two conversions, two receipts and two settings snapshots.
+The film and dead-letter queues were empty.
+
+The scoped and full plans were `./scripts/plan.ps1 dev map-processing` and
+`./scripts/plan.ps1 dev`. The saved API plan refreshed the Lambda version
+output from 362 to 363. The command `./scripts/promote-h1-film.ps1 -Stack dev`
+applied the world worker and its invocation permission first, followed by
+the parent worker. Both post-deployment plans passed with zero resource or
+output changes across the six dev components. The saved plan commands were
+
+```powershell
+$apiPlan = Join-Path (Resolve-Path .build/film-failures-20261129) api-output.planfile
+terraform -chdir=components/terraform/app-api plan -no-color -input=false "-var-file=dev-app-api.terraform.tfvars.json" "-out=$apiPlan"
+terraform -chdir=components/terraform/app-api apply -no-color -input=false $apiPlan
+$promotion = Resolve-Path .build/h1-promotions/20261129-053440-a84b5e07dce84bf5aec9150ad7257b35
+terraform -chdir=components/terraform/map-processing apply -no-color (Join-Path $promotion worlds.planfile)
+terraform -chdir=components/terraform/map-processing apply -no-color (Join-Path $promotion worker.planfile)
+```
+
 ## First-person camera at zero health (2026-11-28)
 
 Halo can leave a player in control of a biped with exactly zero body health.

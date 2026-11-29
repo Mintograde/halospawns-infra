@@ -27,7 +27,7 @@ test('living-unit camera recipes change only the exporter binary for every host 
     const [prior,next]=match?[52,53]:[45,46];
     const binary=revision=>registry.exporters.find(e=>e.engine_profile===id&&e.revision===revision);
     const recipe=release.recipes[id].find(r=>r.exporter_revision===prior);
-    assert.deepEqual(release.defaults[id],{...recipe,exporter_revision:next});
+    assert.deepEqual(release.recipes[id].find(r=>r.exporter_revision===next),{...recipe,exporter_revision:next});
     assert.notEqual(binary(next).wasm_sha256,binary(prior).wasm_sha256);
     assert.deepEqual(binary(next),{...binary(prior),revision:next,wasm_sha256:binary(next).wasm_sha256});
   }
@@ -221,7 +221,9 @@ test('Beta 8 binds the exact new source, protocol, recipe and reader without alt
   const p=registry.profiles.find(p=>p.id===id);
   assert.equal(p.source.git_commit,'3194e680896cead7326c2a3fcb9e35e85de1d7cc');
   assert.equal(p.protocol_revision,9848);
-  assert.deepEqual(value.defaults[id],{exporter_revision:53,analytics_revision:5,viewer_revision:15,max_players:16});
+  assert.deepEqual(value.defaults[id],{exporter_revision:54,analytics_revision:5,viewer_revision:15,max_players:16});
+  assert.deepEqual(registry.exporters.find(e=>e.engine_profile===id && e.revision===54),
+    {...registry.exporters.find(e=>e.engine_profile===id && e.revision===53),revision:54});
   const prior=registry.exporters.find(e=>e.engine_profile===id&&e.revision===50);
   assert.deepEqual(registry.exporters.find(e=>e.engine_profile===id&&e.revision===51),{...prior,revision:51});
   const old=registry.exporters.find(e=>e.engine_profile===id&&e.revision===46);
@@ -234,6 +236,7 @@ test('Beta 8 binds the exact new source, protocol, recipe and reader without alt
     {...value.defaults[id],exporter_revision:50},
     {...value.defaults[id],exporter_revision:51},
     {...value.defaults[id],exporter_revision:52},
+    {...value.defaults[id],exporter_revision:53},
     value.defaults[id]
   ]);
   for(const mutate of [
@@ -247,7 +250,7 @@ test('Beta 8 binds the exact new source, protocol, recipe and reader without alt
 test('remote melee defaults require their reader and retain all previous recipes',()=>{
   const value=manifest(registry);
   for(const p of registry.profiles.filter(p=>['beta5','beta6','beta7','beta8'].includes(p.port))) {
-    assert.equal(value.defaults[p.id].exporter_revision,{beta5:46,beta6:53,beta7:53,beta8:53}[p.port]);
+    assert.equal(value.defaults[p.id].exporter_revision,{beta5:46,beta6:53,beta7:53,beta8:54}[p.port]);
     assert.ok(value.recipes[p.id].some(r=>r.exporter_revision===(p.port==='beta8'?35:34)));
   }
   const bad=structuredClone(registry);delete bad.processing.requirements.remote_melee_timing;

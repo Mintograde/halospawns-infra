@@ -9,17 +9,26 @@ export const RECHECK_CLIENT_MATCH_EXPORTER = 51;
 const BETA8_PROFILE = 'h1-performance-beta8-p9848-wasm-v1';
 const BETA8_SOURCE = '3194e680896cead7326c2a3fcb9e35e85de1d7cc';
 
+// The recorder's alternate options layout uses the same text playback path at
+// either source rate. Older conversion recipes reviewed only the 120 Hz layout.
+export function clientTextSettingsRate(revision, rate) {
+  if (!Number.isSafeInteger(revision)) return undefined;
+  if (rate === 120 && revision >= CLIENT_TEXT_SETTINGS_EXPORTER) return rate;
+  if (rate === 30 && revision >= 54) return rate;
+}
+
 // A zero-filled recorder label contains no source identity. Only the enclosing,
 // already verified host can supply an engine to try for this embedded world.
 export function hostForEmptyClientBuild(report, host, player) {
+  const textRate = clientTextSettingsRate(report.exporter_revision, host.tick_rate);
   if (!Number.isSafeInteger(report.exporter_revision) || report.exporter_revision < EMPTY_CLIENT_BUILD_EXPORTER
       || report.engine_profile !== BETA8_PROFILE
       || report.provenance.engine_source?.git_commit !== BETA8_SOURCE || !(report.simulation?.hash_checks > 0)
       || host.format !== 3 || host.protocol_revision !== 9848
-      || !(host.tick_rate === 30 || (report.exporter_revision >= CLIENT_TEXT_SETTINGS_EXPORTER && host.tick_rate === 120))
+      || (host.tick_rate !== 30 && textRate === undefined)
       || !Number.isInteger(player) || player < 0 || player > 15
       || !/^[0-9a-f]{16}$/.test(host.match_id) || host.match_id === '0000000000000000') return undefined;
-  return {match_id:host.match_id, map:host.map, player, ...(host.tick_rate === 120 ? {tick_rate:120} : {})};
+  return {match_id:host.match_id, map:host.map, player, ...(textRate ? {tick_rate:textRate} : {})};
 }
 
 export function matchesEmptyClientBuild(envelope, profile, playback) {
@@ -30,6 +39,8 @@ export function matchesEmptyClientBuild(envelope, profile, playback) {
     && envelope.build === '' && envelope.format === profile.format && envelope.protocol_revision === profile.protocol_revision
     && envelope.tick_rate === (host.tick_rate ?? 30)
     && (envelope.tick_rate === 30 || (playback.exporterRevision >= CLIENT_TEXT_SETTINGS_EXPORTER && envelope.tick_rate === 120))
+    && (envelope.text_settings_options_bytes === undefined || (envelope.text_settings_options_bytes === 13368
+      && clientTextSettingsRate(playback.exporterRevision, envelope.tick_rate) === envelope.tick_rate))
     && envelope.map === host.map && (envelope.match_id === host.match_id ||
       (playback.exporterRevision >= RECHECK_CLIENT_MATCH_EXPORTER && envelope.match_id === '0000000000000000'
         && host.match_check?.player === host.player && host.match_check.inputs > 0 && host.match_check.messages > 0))

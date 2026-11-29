@@ -182,7 +182,8 @@ async function inspectNetwork(file, offset, size, firstTick, ticks, players, loc
 }
 
 export async function readEnvelope(path, {allowClientView = false,botAwareHost = false, allowCappedClientNetwork = false,
-  allowTextClientSettings = false, allowMissingTextSettingsId = false, observeTickBlock, observeRecord} = {}) {
+  allowTextClientSettings = false, textClientSettingsRate = allowTextClientSettings ? 120 : undefined,
+  allowMissingTextSettingsId = false, observeTickBlock, observeRecord} = {}) {
   const file = await open(path, 'r');
   try {
     const { size } = await file.stat();
@@ -194,7 +195,7 @@ export async function readEnvelope(path, {allowClientView = false,botAwareHost =
     assert.ok(words[11] > 0 && words[11] <= 432000 && words[25] > 0 && words[25] <= 4, 'Invalid tick or seat count');
     const flags = words[7], network = Boolean(flags & 2), universal = Boolean(flags & 8);
     const clientView = Boolean(flags & 64);
-    const textSettings = allowTextClientSettings && allowClientView && clientView && words[3] === 120
+    const textSettings = allowClientView && clientView && words[3] === textClientSettingsRate
       && words[4] === 13368 && words[22] === 440 && words[24] > 0 && words[24] <= 1024 * 1024
       && (head.readBigUInt64LE(488) !== 0n || allowMissingTextSettingsId) && head.subarray(384,448).every(byte => byte === 0);
     assert.ok(textSettings || [13360, 13364].includes(words[4]), 'Unsupported Beta 8 options layout');

@@ -1,5 +1,23 @@
 # H1 Film Compatibility
 
+## Beta 8 embedded clients with recorded text settings at 30 Hz
+
+Exporter 54 reads the 13,368-byte options layout at 30 Hz using the same
+recorded settings and gametype text that exporter 49 introduced for 120 Hz.
+The client must have a zero-filled build label, and its verified Beta 8 host
+must supply the engine and matching source rate. The match ID, map, player
+slot and local player mask bind the recording to its host. An absent client
+match ID requires an independent input and network-message match for that
+part. The pinned engine must confirm that it loaded both texts from the film.
+
+A client view becomes playable only after its own ticks, control inputs, RNG
+seeds, sampled world hashes and network applications verify. A completed
+client simulation with a proven mismatch carries its recorded failure in the
+match replay. On November 29, all five Prisoner views verified. The Chillout
+host and Dr.Clean verified, while nexy dre, kg and Gatsby each differed on one
+of 199 hash samples at update 21,000 (11:40). Both films run at their original
+30 Hz. Exporter 54 uses the same simulator binaries as exporter 53.
+
 ## Beta 8 clients missing both the build label and match ID
 
 Exporter 51 can replay an embedded Beta 8 client with both fields zero. After

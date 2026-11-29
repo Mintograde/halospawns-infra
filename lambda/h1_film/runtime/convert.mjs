@@ -21,7 +21,7 @@ import {ClientRosterMismatch,completedClientRosterMismatch} from './client-roste
 import {inspectMatchFilm,matchFilmPolicy} from './match-film.mjs';
 import {buildGameplayMetrics} from './gameplay-source.mjs';
 import {buildSpawnMetrics} from './spawn-metrics.mjs';
-import {compatibleClientBuild, EMPTY_CLIENT_BUILD_EXPORTER, CLIENT_TEXT_SETTINGS_EXPORTER} from './client-build.mjs';
+import {compatibleClientBuild, EMPTY_CLIENT_BUILD_EXPORTER, clientTextSettingsRate} from './client-build.mjs';
 import {OPENING_GRENADES_EXPORTER, OpeningInventoryDesync, recordedOpening, verifyOpening} from './opening-grenades.mjs';
 
 export async function convertFilm(options) {
@@ -73,8 +73,8 @@ async function convertAttempt(options, opening) {
   }
   const envelopeOptions={allowClientView:Boolean(values['client-view']),
     allowMissingTextSettingsId:Boolean(values.verifiedClientHost?.match_check),
-    allowTextClientSettings:values['embedded-match'] === true && values.verifiedClientHost?.tick_rate === 120
-      && Number(values['exporter-revision']) >= CLIENT_TEXT_SETTINGS_EXPORTER,
+    textClientSettingsRate:values['embedded-match'] === true
+      ? clientTextSettingsRate(Number(values['exporter-revision']), values.verifiedClientHost?.tick_rate) : undefined,
     botAwareHost:Number(values['exporter-revision'])>=26};
   // Embedded parts have just passed the same complete envelope inspection.
   // Bind that result to the hash taken before inspection and to the staged input.
