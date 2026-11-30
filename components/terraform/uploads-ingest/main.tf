@@ -14,6 +14,20 @@ resource "aws_s3_bucket_lifecycle_configuration" "replay_spatial_artifacts" {
   bucket = module.uploads_bucket.s3_bucket_id
 
   rule {
+    id     = "temporary-movement-worker-cache"
+    status = "Enabled"
+    filter {
+      prefix = "worker-cache/movement/v1/"
+    }
+    expiration {
+      days = 30
+    }
+    noncurrent_version_expiration {
+      noncurrent_days = 1
+    }
+  }
+
+  rule {
     id     = "abort-incomplete-multipart-uploads"
     status = "Enabled"
 

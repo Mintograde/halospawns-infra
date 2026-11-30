@@ -1,6 +1,7 @@
 """Generate immutable player movement fields from selected replay worlds."""
 import gzip
 import hashlib
+import io
 import json
 import logging
 import marshal
@@ -9,6 +10,7 @@ import re
 import struct
 import subprocess
 import tempfile
+import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
@@ -18,12 +20,15 @@ from types import SimpleNamespace
 
 import boto3
 from botocore.exceptions import ClientError
+from botocore.config import Config
 
 from heatmap_worker import _api_request
 import movement_paths
+import movement_rollup
+from movement_cache import Cache, fingerprint
 import situation_windows
 
-S3 = boto3.client("s3")
+S3 = boto3.client("s3", config=Config(max_pool_connections=32))
 PREFIX = "heatmaps/precomputed/v1/movement/views/"
 SCHEMA = "halospawns.movementField.v1"
 MAX_ROWS = 160_000
@@ -64,19 +69,38 @@ def product_key(digest):
 def publish(rows, schema=SCHEMA):
     require(0 < len(rows) <= MAX_ROWS, "field row limit")
     raw = json.dumps({"schema": schema, "rows": rows}, separators=(",", ":")).encode()
+    return publish_bytes(raw, len(rows))
+
+
+def publish_bytes(raw, rows):
+    require(0 < rows <= MAX_ROWS, "field row limit")
     require(len(raw) <= MAX_DECODED, "field exceeds delivery limit")
     digest = sha(raw)
+    location = {"Bucket": os.environ["UPLOADS_BUCKET_NAME"], "Key": product_key(digest)}
+    ref = {"sha256": digest, "rows": rows, "decoded_size_bytes": len(raw)}
+    # Overlapping cohorts share many immutable layers. Avoid compressing and
+    # uploading the entire layer to S3 simply to receive a precondition failure.
+    if len(raw) >= 32 << 10:
+        try:
+            stored = S3.head_object(**location)
+        except ClientError as exc:
+            if exc.response["ResponseMetadata"]["HTTPStatusCode"] not in (403, 404):
+                raise
+        else:
+            size = stored["ContentLength"]
+            require(0 < size <= MAX_STORED and stored.get("ContentEncoding") == "gzip",
+                    "stored movement object metadata")
+            return {**ref, "size_bytes": size}
     data = gzip.compress(raw, compresslevel=5, mtime=0)
     require(len(data) <= MAX_STORED, "compressed field exceeds limit")
     try:
-        S3.put_object(Bucket=os.environ["UPLOADS_BUCKET_NAME"], Key=product_key(digest), Body=data,
+        S3.put_object(**location, Body=data,
                       ContentType="application/json", ContentEncoding="gzip",
                       CacheControl="public,max-age=31536000,immutable", IfNoneMatch="*")
     except ClientError as exc:
         if exc.response["ResponseMetadata"]["HTTPStatusCode"] != 412:
             raise
-    return {"sha256": digest, "rows": len(rows), "size_bytes": len(data),
-            "decoded_size_bytes": len(raw)}
+    return {**ref, "size_bytes": len(data)}
 
 
 def read_field(ref, schema=SCHEMA):
@@ -90,6 +114,15 @@ def read_field(ref, schema=SCHEMA):
     doc = json.loads(raw)
     require(doc["schema"] == schema and len(doc["rows"]) == ref["rows"] <= MAX_ROWS, "field rows")
     return doc["rows"]
+
+
+def read_blob(ref):
+    obj = S3.get_object(Bucket=os.environ["UPLOADS_BUCKET_NAME"], Key=product_key(ref["sha256"]))
+    with obj["Body"] as stream:
+        require(obj["ContentLength"] == ref["size_bytes"] <= MAX_STORED, "stored field size")
+        data = stream.read()
+    require(len(data) == ref["size_bytes"], "truncated field")
+    return data
 
 
 def read_source(options, offset, length, sink=None):
@@ -139,8 +172,12 @@ def host_range(options, source, revision):
 
 
 def game_product(job, directory):
+    fmt = job.get("representation", "field")
+    return game_products(job, directory, [fmt])[fmt]
+
+
+def game_products(job, directory, formats):
     source = job["source"]
-    paths = job.get("representation") == "paths"
     bucket = os.environ["UPLOADS_BUCKET_NAME"]
     viewer = source["format"] == "viewer"
     prefix = os.environ["VIEWER_PREFIX" if viewer else "RECORDING_PREFIX"].rstrip("/") + "/"
@@ -149,44 +186,94 @@ def game_product(job, directory):
     options = {"Bucket": bucket, "Key": source["key"]}
     if source["version"]:
         options["VersionId"] = source["version"]
-    source_hash = job["revision"].partition(".")[0]
+    source_revision = job["revision"].removesuffix(".paths1").removesuffix(".situations1")
+    source_hash, _, recipe = source_revision.partition(".")
     require(HASH.fullmatch(source_hash), "invalid source hash")
-    offset, size, digest = host_range(options, source, source_hash) if viewer else (
-        0, source["size_bytes"], source_hash)
-    path = Path(directory, "source")
-    with path.open("wb") as output:
-        require(read_source(options, offset, size, output) == digest, "source hash mismatch")
     playback = source["playback"] or {"tick_rate": 30, "source_tick_rate": 30}
     rate, source_rate = playback["tick_rate"], playback["source_tick_rate"]
     require(rate in (30, 120) and source_rate in (30, 120) and source_rate % rate == 0, "clock")
     stride = source_rate // rate
     start = (int(source["start"] or 0) + stride-1) // stride
     end = (int(source["end"]) + stride-1) // stride if source["end"] is not None else 432001
-    target = Path(directory, "fields.json")
-    arguments = ["--paths"] if paths else []
-    situations = job.get("representation") == "situations"
-    if situations:
-        config = Path(directory, "situation-inputs.json")
-        config.write_text(json.dumps(situation_windows.map_config(job, stride)), encoding="utf8")
-        arguments = ["--situations", str(config)]
-    with target.open("wb") as output:
-        subprocess.run([str(Path(__file__).parent / "movement_field"), source["format"], str(path),
-                        str(rate), str(start), str(end), str(source["tick_count"] or 0),
-                        *arguments],
-                       stdout=output, check=True, timeout=240)
-    require(target.stat().st_size <= 64 << 20, "game field output limit")
-    with target.open() as file:
-        slots = json.load(file)
-    if situations:
-        return situation_windows.game_product(slots, source_hash, publish)
-    if paths:
-        groups = {slot: publish(movement_paths.slot_rows(rows, f"{source_hash}/{slot}"),
-                                movement_paths.SCHEMA) for slot, rows in slots.items() if rows}
-    else:
-        groups = {slot: publish(rows) for slot, rows in slots.items() if rows}
-    LOG.info("Movement source %s: %d of %d source bytes, %d rows", job["revision"], size,
-             source["size_bytes"], sum(ref["rows"] for ref in groups.values()))
-    return {"games": 1, "observed": int(bool(groups)), "groups": groups}
+    clock = [source["format"], recipe, rate, stride, start, end, source["tick_count"] or 0]
+    pinned_map = job.get("map_source") or {}
+    evidence = [pinned_map.get("sha256"), pinned_map.get("size_bytes"), job.get("item_period"),
+                job.get("births")]
+    cache = Cache(S3)
+    exact = {fmt: "games/products/" + fingerprint([fmt, source_hash, source["size_bytes"],
+             source["manifest_sha256"], clock, evidence if fmt == "situations" else None])
+             for fmt in formats}
+    products = {}
+    started = time.perf_counter()
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for fmt, cached in zip(formats, pool.map(lambda k: cache.read(k, 2 << 20), exact.values()), strict=True):
+            if cached:
+                products[fmt] = json.loads(cached)
+        pending = [fmt for fmt in formats if fmt not in products]
+        if not pending:
+            LOG.info("Movement game %s exact hits %s, %.3fs", source_hash, formats, time.perf_counter()-started)
+            return products
+        offset, size, host_hash = host_range(options, source, source_hash) if viewer else (
+            0, source["size_bytes"], source_hash)
+        # Reservoir priorities depend on the container hash. Reuse only the
+        # unseeded native visits when a reparse changes the surrounding match.
+        native_keys = {fmt: "games/host/" + fingerprint([fmt, host_hash, size, clock,
+                       evidence if fmt == "situations" else None]) for fmt in pending}
+        documents = {}
+        missing = []
+        for fmt, data in zip(pending, pool.map(lambda k: cache.read(k, 16 << 20), native_keys.values()), strict=True):
+            if data is None:
+                missing.append(fmt)
+            elif fmt == "field":
+                products[fmt] = json.loads(data)
+            else:
+                with gzip.GzipFile(fileobj=io.BytesIO(data)) as compressed:
+                    documents[fmt] = compressed.read((64 << 20) + 1)
+        root = Path(directory)
+        if missing:
+            path = root / "source"
+            with path.open("wb") as output:
+                require(read_source(options, offset, size, output) == host_hash, "source hash mismatch")
+            for fmt in missing:
+                if fmt == "situations":
+                    (root / "situation-inputs.json").write_text(json.dumps(
+                        situation_windows.map_config(job, stride, cache)), encoding="utf8")
+                else:
+                    (root / fmt).touch()
+            subprocess.run([str(Path(__file__).with_name("movement_field")), source["format"], str(path),
+                            str(rate), str(start), str(end), str(clock[-1]), "--products", str(root)],
+                           check=True, timeout=240)
+            for fmt in missing:
+                output = root / (fmt + ".json")
+                require(output.stat().st_size <= 64 << 20, "game field output limit")
+                documents[fmt] = output.read_bytes()
+        writes = {}
+        for fmt, raw in documents.items():
+            require(len(raw) <= 64 << 20, "game field output limit")
+            slots = json.loads(raw)
+            if fmt == "situations":
+                products[fmt] = situation_windows.game_product(slots, source_hash, publish)
+            else:
+                paths = fmt == "paths"
+                def slot_field(item):
+                    slot, rows = item
+                    if paths:
+                        return slot, publish(movement_paths.slot_rows(rows, f"{source_hash}/{slot}"),
+                                             movement_paths.SCHEMA)
+                    return slot, publish(rows)
+                groups = dict(pool.map(slot_field, ((s, r) for s, r in slots.items() if r)))
+                products[fmt] = {"games": 1, "observed": int(bool(groups)), "groups": groups}
+            if fmt in missing:
+                saved = (json.dumps(products[fmt]).encode() if fmt == "field"
+                         else gzip.compress(raw, compresslevel=1, mtime=0))
+                if len(saved) <= 16 << 20:
+                    writes[native_keys[fmt]] = saved
+        for fmt in pending:
+            writes[exact[fmt]] = json.dumps(products[fmt]).encode()
+        list(pool.map(lambda item: cache.write(*item), writes.items()))
+    LOG.info("Movement game %s formats %s, decoded %s in one source pass, %.3fs",
+             source_hash, formats, missing, time.perf_counter()-started)
+    return products
 
 
 def merge(group, rows):
@@ -271,6 +358,12 @@ def scope_product(lease, representation="field"):
     return {"games": selected, "observed": observed, "groups": result}
 
 
+def streaming_scope(lease, representation):
+    if representation == "situations":
+        return situation_windows.scope_product(lease, command, read_field, publish)
+    return scope_product(lease, representation)
+
+
 def handler(event, context):
     count = 0
     restricted = event.get("situations_only", False)
@@ -280,24 +373,45 @@ def handler(event, context):
             job = command("claim", representation="situations", **target)["job"]
         else:
             preferred = ("paths", "field", "situations")[count % 3]
-            job = command("claim_any", representation=preferred, include_situations=True)["job"]
+            job = command("claim_any", representation=preferred, include_situations=True,
+                          group_game_formats=True)["job"]
         if not job:
             break
+        fmt = job.get("representation", "field")
+        leases = {fmt: job["lease"], **{c["representation"]: c["lease"] for c in job.get("companions", [])}}
         try:
-            situations = job.get("representation") == "situations"
-            if job["kind"] == "scope" and situations:
-                product = situation_windows.scope_product(job["lease"], command, read_field, publish)
+            if job["kind"] == "scope" and job.get("scope_id"):
+                products = {fmt: movement_rollup.cached_scope(job, command, S3, read_blob,
+                                                              publish_bytes, streaming_scope)}
             elif job["kind"] == "scope":
-                product = scope_product(job["lease"], job.get("representation", "field"))
+                products = {fmt: streaming_scope(job["lease"], fmt)}
             else:
                 with tempfile.TemporaryDirectory() as directory:
-                    product = game_product(job, directory)
-            if product is not None:
-                command("complete", lease=job["lease"], product=product,
-                        **({"representation": "situations"} if situations else {}))
+                    try:
+                        products = game_products(job, directory, list(leases))
+                    except Exception:
+                        if len(leases) == 1:
+                            raise
+                        # An invalid situation input must not hold up the ordinary trails.
+                        LOG.exception("Retrying grouped game formats independently")
+                        products = {}
+                        for name in leases:
+                            try:
+                                with tempfile.TemporaryDirectory() as single:
+                                    products[name] = game_products(job, single, [name])[name]
+                            except Exception:
+                                LOG.exception("Movement game format %s failed", name)
+            for name, product in products.items():
+                if product is not None:
+                    command("complete", lease=leases[name], product=product,
+                            **({"representation": "situations"} if name == "situations" else {}))
+                del leases[name]
+                count += 1
+            if leases:
+                raise ValueError("some movement game formats failed")
         except Exception:
-            command("retry", lease=job["lease"], reason="build_failed")
+            for lease in leases.values():
+                command("retry", lease=lease, reason="build_failed")
             LOG.exception("Movement build failed for lease %s", job["lease"])
             raise
-        count += 1
     return {"processed": count}

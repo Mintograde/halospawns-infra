@@ -19,6 +19,21 @@ data "aws_iam_policy_document" "movement_flow" {
     actions   = ["s3:GetObject", "s3:PutObject"]
     resources = ["${data.terraform_remote_state.uploads_ingest.outputs.uploads_bucket_arn}/heatmaps/precomputed/v1/movement/views/*.json"]
   }
+  statement {
+    sid       = "CacheVerifiedMovementInputs"
+    actions   = ["s3:GetObject", "s3:PutObject"]
+    resources = ["${data.terraform_remote_state.uploads_ingest.outputs.uploads_bucket_arn}/worker-cache/movement/v1/*"]
+  }
+  statement {
+    sid       = "DiscoverMovementCacheEntries"
+    actions   = ["s3:ListBucket"]
+    resources = [data.terraform_remote_state.uploads_ingest.outputs.uploads_bucket_arn]
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["worker-cache/movement/v1/*"]
+    }
+  }
 }
 
 module "movement_flow" {

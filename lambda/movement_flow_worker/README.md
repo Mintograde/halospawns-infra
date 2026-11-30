@@ -2,6 +2,14 @@
 
 Site heatmaps and the 3D map viewer animate measured player routes. A bright tip travels along a recorded curve on the replay clock. Speed controls color. Visits using similar directions in the same hallway make that direction more prominent. Top-down combines floors in projection. The registered isometric view and the depth-tested 3D layer retain elevation.
 
+## Incremental builds
+
+The worker reads a selected host once for all pending game products. Each representation keeps its own lease. A private cache can reuse a verified host across match revisions. Path sampling still uses the selected match hash, and spawn windows also depend on the pinned map, birth events and clock.
+
+Map and player builds fingerprint the complete selection, including outcomes and slots. For scopes with at least 16 games, the worker saves exact totals and recorded path witnesses before display compaction. It can then add up to 32 games to that checkpoint. A removed or changed contribution triggers a fresh reduction using verified, content-addressed game products. Larger inputs use the streaming reducer.
+
+The private S3 prefix `worker-cache/movement/v1/` expires after 30 days. Missing cache entries can be reconstructed from the selected sources. Changes to the reduction or sampling rules must version their cache keys. A publication keeps its immutable public assets and switches only after its replacement completes.
+
 ## Recorded paths
 
 The API serves `halospawns.movementPaths.v1` when a client requests `representation=paths`. Each slot contributes consecutive same-life visits. A visit closes after four world units, three seconds or a break in source continuity. It carries up to one second of the preceding continuous path for its visible tail. The duration and distance totals count each core interval once.

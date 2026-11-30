@@ -140,9 +140,11 @@ pub(super) fn movement_world(
                         clock,
                     )?;
                 }
-                field.frames += 1;
-            } else {
+            }
+            if field.collect_cells || field.paths.is_some() {
                 field.frame(clock.map(|v| v as i64), ended, movement_points(&tick))?;
+            } else {
+                field.frames += 1;
             }
             before = previous.replace(tick);
         }

@@ -30,6 +30,8 @@ def archive_package(directory):
             "worker.py": SOURCE / "worker.py",
             "situation_windows.py": SOURCE / "situation_windows.py",
             "movement_paths.py": SOURCE / "movement_paths.py",
+            "movement_cache.py": SOURCE / "movement_cache.py",
+            "movement_rollup.py": SOURCE / "movement_rollup.py",
             "heatmap_worker.py": ROLLUP / "handler.py",
             "region_stats.py": ROLLUP / "region_stats.py",
             "movement_field": Path(directory, "movement_field"),

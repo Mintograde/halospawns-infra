@@ -14,6 +14,8 @@ mod viewer {
 }
 #[path = "../movement_paths.rs"]
 mod movement_paths;
+#[path = "../movement_rollup.rs"]
+mod movement_rollup;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 type Rows = BTreeMap<[i32; 4], [i64; 8]>;
@@ -30,6 +32,7 @@ struct Point {
 }
 
 struct Field {
+    collect_cells: bool,
     situations: Option<viewer::Situations>,
     paths: Option<movement_paths::Paths>,
     clock: Option<i64>,
@@ -49,6 +52,7 @@ impl Field {
             return Err("invalid movement clock".into());
         }
         Ok(Self {
+            collect_cells: true,
             situations: None,
             paths: None,
             clock: None,
@@ -113,6 +117,8 @@ impl Field {
         }
         if let Some(paths) = self.paths.as_mut() {
             paths.segment(slot, a, b, self.frames as u32, self.rate, distance);
+        }
+        if !self.collect_cells {
             return Ok(());
         }
         let heading = if d[1].abs() > 1.5 * horizontal {
@@ -331,14 +337,31 @@ impl<'de> Visitor<'de> for Recording<'_> {
 
 fn run() -> Result<()> {
     let mut args: Vec<_> = std::env::args().skip(1).collect();
+    if let [mode, dir] = args.as_slice()
+        && mode == "--rollup"
+    {
+        return movement_rollup::run(std::path::Path::new(dir));
+    }
+    let batch = if args.len() == 8 && args[6] == "--products" {
+        let dir = std::path::PathBuf::from(args.pop().unwrap());
+        args.pop();
+        Some(dir)
+    } else {
+        None
+    };
     let situation_config = if args.len() == 8 && args[6] == "--situations" {
         let config = args.pop().unwrap();
         args.pop();
         Some(config)
     } else {
-        None
+        batch
+            .as_ref()
+            .map(|dir| dir.join("situation-inputs.json"))
+            .filter(|file| file.is_file())
+            .map(|file| file.to_string_lossy().into_owned())
     };
     let paths = args.last().is_some_and(|value| value == "--paths");
+    let want_paths = paths || batch.as_ref().is_some_and(|p| p.join("paths").is_file());
     if paths {
         args.pop();
     }
@@ -352,7 +375,12 @@ fn run() -> Result<()> {
         }
         field.situations = Some(viewer::Situations::new(File::open(config)?, field.rate)?);
     }
-    if paths {
+    field.collect_cells = batch
+        .as_ref()
+        .map_or(!paths && field.situations.is_none(), |p| {
+            p.join("field").is_file()
+        });
+    if want_paths {
         field.paths = Some(Default::default());
     }
     let mut src = BufReader::new(File::open(path)?);
@@ -381,10 +409,25 @@ fn run() -> Result<()> {
         return Err("unknown movement source".into());
     }
     if let Some(situations) = field.situations {
-        return situations.write(std::io::BufWriter::new(std::io::stdout().lock()));
+        if let Some(dir) = &batch {
+            situations.write(std::io::BufWriter::new(File::create(
+                dir.join("situations.json"),
+            )?))?;
+        } else {
+            return situations.write(std::io::BufWriter::new(std::io::stdout().lock()));
+        }
     }
     if let Some(paths) = field.paths {
-        return paths.write(std::io::BufWriter::new(std::io::stdout().lock()));
+        if let Some(dir) = &batch {
+            paths.write(std::io::BufWriter::new(File::create(
+                dir.join("paths.json"),
+            )?))?;
+        } else {
+            return paths.write(std::io::BufWriter::new(std::io::stdout().lock()));
+        }
+    }
+    if !field.collect_cells {
+        return Ok(());
     }
     let mut groups = BTreeMap::new();
     for (slot, rows) in field
@@ -400,7 +443,11 @@ fn run() -> Result<()> {
                 .collect::<Vec<_>>(),
         );
     }
-    let mut output = std::io::BufWriter::new(std::io::stdout().lock());
+    let output: Box<dyn Write> = match batch {
+        Some(dir) => Box::new(File::create(dir.join("field.json"))?),
+        None => Box::new(std::io::stdout().lock()),
+    };
+    let mut output = std::io::BufWriter::new(output);
     serde_json::to_writer(&mut output, &groups)?;
     output.flush()?;
     Ok(())

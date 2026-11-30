@@ -2,6 +2,7 @@
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
+import json
 import struct
 from urllib.error import HTTPError
 from urllib.request import urlopen
@@ -61,11 +62,17 @@ def equipment_pads(data):
     return pads
 
 
-def map_config(job, stride):
+def map_config(job, stride, cache=None):
     source = job.get("map_source")
     pads = None
     if source:
         digest = source["sha256"]
+        if digest not in _map_pads and cache is not None:
+            saved = cache.read("maps/pads/" + digest, 2 << 20)
+            if saved:
+                if len(_map_pads) >= 128:
+                    _map_pads.clear()
+                _map_pads[digest] = json.loads(saved)
         if digest not in _map_pads:
             size = source["size_bytes"]
             if not 0 < size <= 512 << 20:
@@ -82,6 +89,8 @@ def map_config(job, stride):
             if len(_map_pads) >= 128:
                 _map_pads.clear()
             _map_pads[digest] = equipment_pads(data)
+            if cache is not None:
+                cache.write("maps/pads/" + digest, json.dumps(_map_pads[digest]).encode())
         pads = _map_pads[digest]
         override = job.get("item_period")
         if isinstance(override, int) and override > 0:

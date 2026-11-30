@@ -10,3 +10,7 @@
 !lambda/replay_parser/native/src/viewer.rs
 !lambda/replay_parser/contracts/
 !lambda/replay_parser/contracts/**
+!lambda/replay_parser/tests/
+!lambda/replay_parser/tests/fixtures/
+!lambda/replay_parser/tests/fixtures/replays/
+!lambda/replay_parser/tests/fixtures/replays/**
