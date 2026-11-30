@@ -63,12 +63,14 @@ run "publisher_can_replace_only_the_homepage" {
   variables { homepage_snapshot_enabled = true }
   assert {
     condition = (
-      jsondecode(aws_iam_role_policy.homepage_snapshot[0].policy).Statement[0].Resource == "arn:aws:s3:::dev-site/data/home/v1.json" &&
+      toset(jsondecode(aws_iam_role_policy.homepage_snapshot[0].policy).Statement[0].Resource) == toset([
+        "arn:aws:s3:::dev-site/data/home/v1.json", "arn:aws:s3:::dev-site/data/home/recent-games-v1.json"
+      ]) &&
       toset(jsondecode(aws_iam_role_policy.homepage_snapshot[0].policy).Statement[0].Action) == toset(["s3:GetObject", "s3:PutObject"]) &&
       jsondecode(aws_iam_role_policy.homepage_snapshot[0].policy).Statement[1].Resource == "arn:aws:cloudfront::283279960672:distribution/TEST" &&
       jsondecode(aws_cloudwatch_event_target.homepage_snapshot[0].input).bucket == "dev-site" &&
       aws_cloudwatch_event_rule.homepage_snapshot[0].schedule_expression == "rate(1 minute)"
     )
-    error_message = "Grant the scheduled producer only the homepage object and the site distribution."
+    error_message = "Grant the scheduled producer only the two homepage objects and the site distribution."
   }
 }

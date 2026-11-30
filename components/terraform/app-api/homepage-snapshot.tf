@@ -16,9 +16,11 @@ resource "aws_iam_role_policy" "homepage_snapshot" {
     Version = "2012-10-17"
     Statement = [
       {
-        Effect   = "Allow"
-        Action   = ["s3:GetObject", "s3:PutObject"]
-        Resource = "arn:${data.aws_partition.current.partition}:s3:::${data.terraform_remote_state.frontend_site[0].outputs.site_bucket_name}/data/home/v1.json"
+        Effect = "Allow"
+        Action = ["s3:GetObject", "s3:PutObject"]
+        Resource = [for key in ["v1.json", "recent-games-v1.json"] :
+          "arn:${data.aws_partition.current.partition}:s3:::${data.terraform_remote_state.frontend_site[0].outputs.site_bucket_name}/data/home/${key}"
+        ]
       },
       {
         Effect   = "Allow"
