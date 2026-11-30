@@ -1,5 +1,67 @@
 # H1 film Lambda integration
 
+## Duplicate opening client joins (2026-11-30 UTC)
+
+Exporter 55 for Betas 6, 7 and 8 applies a frame-zero remote join to a player
+already seated from the client's initial roster. The recorded and live slot,
+salted handle, team and name must agree, the live player must still be present,
+and the recorded respawn timer must be zero. Playback calls the engine's
+normal join-state reset and counts its result. All other joins follow the
+original allocation path. The three compiled exporters retain their previous
+JavaScript glue and use the existing match reader.
+
+The Prisoner client for tawm recorded a second join for db at slot 3,
+handle `ec730003`. The earlier worker created a fifth player in the
+four-player match. The updated native and packaged simulators played all
+63,449 client frames and matched all 529 recorded hashes. The native run
+applied all 375,420 network records. The client world hashes to
+`f5a205e576d7b55d61ce3749d19772a28c2419c066fb1452cf00357a89d4b388`.
+
+Dev release `20261130-r1`, policy 54, uses world worker version 8 and image
+`sha256:50e9387a2d14d93d0d472bddb5c41dbea366f6f731bc5bb269823511c629749f`.
+Dev API 365 admits the new Beta 8 exporter. The package retains all seven
+engine profiles and 141 exporters. The 29 packaged films, their 87 deployed
+API callback checks and the separate client flow passed. The 28 prior reference
+cases retained their game data, spatial and native statistics, all four
+standalone viewer files and all 2,037 match entries.
+[API build and dev publication](https://github.com/Mintograde/halospawns-api/actions/runs/46339643597)
+
+The targeted full reparse `d753cb59-1f28-5774-8c6f-19898cb5db8d` selected
+artifact `654a9ad4-2de7-4afd-8228-bf7eb7d6b251` on the existing replay.
+All five perspectives verify 317,262 frames and 2,645 hashes. The rebuilt
+match retains all 104 original payloads, the native statistics, scoreboard,
+graph and occupancy. The prior artifact, clip reference and other 2,452
+replay selections are intact. A viewer-only rebuild would keep the prior
+exporter recipe.
+[Prisoner at tick 31,580](https://dev.halospawns.com/viewer/replay/5d831c0a-2ddd-4432-b77d-d5195f4619de?tick=31580&playerSlot=2&camera=0&autoplay=0)
+
+The pre-deployment inventory covered 2,453 selected H1 replays. It found 352
+unavailable embedded views in 328 matches. Versioned byte ranges supplied the
+match manifests, raw rosters and opening network blocks, 449,728,250 bytes
+across 34,187,816,091 bytes of candidate artifacts. The audit compared each
+join's handle, UTF-16 name, team, timer and recorder slot with the roster and
+the recorded failure.
+
+Outside Prisoner, duplicate remote joins explain every surplus slot for 111
+POVs in 99 matches. The release image also recovered M's desynchronized
+Overflow POV, matching 593 hashes. Isolated worker checks confirmed recovery
+on a Beta 6 Prisoner and Beta 7 Chillout sample. D00's Dread and Chillout
+POVs still desynchronized. PriMe's and DeLonte's Chillout POVs still had
+one extra slot each from a recorder join. The candidate list and those three
+exceptions are in `.build/opening-client-join/other-replays.csv` and
+`.build/opening-client-join/reviewed-exceptions.csv`.
+
+Publication used `scripts/complete-h1-film-publication.ps1 -Tag 20261130-r1
+-CorpusPath .build/opening-client-join/corpus.json`. The scoped
+`scripts/plan.ps1 dev map-processing` and full `scripts/plan.ps1 dev` plans
+preceded `scripts/promote-h1-film.ps1 -Stack dev`. The promotion applied the
+qualified world worker, its invocation grant and the parent worker. The first
+health check passed. The app-api state output was refreshed separately. All
+six final plans are no-op and both film queues are empty. To return new jobs
+to the prior recipe, set the dev default to `20261129-r1` with the guarded
+promotion workflow and retain the compatible image, reader and stored
+generations for pinned jobs.
+
 ## Beta 8 embedded clients with text settings at 30 Hz (2026-11-29)
 
 The Prisoner and Chillout uploads both contained a client recorded by nexy dre

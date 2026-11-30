@@ -182,8 +182,8 @@ components:
           steam_session_parameter: /halospawns/dev/workshop-maps/steam-session
         h1_film:
           enabled: true
-          image_tag: 20261129-r1
-          default_release: 20261129-r1
+          image_tag: 20261130-r1
+          default_release: 20261130-r1
           memory_mb: 3008
           intake_configured: true
           event_source_enabled: true

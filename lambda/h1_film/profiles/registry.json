@@ -34,19 +34,19 @@
         "max_players": 16
       },
       "h1-performance-beta6-p9839-wasm-v1": {
-        "exporter_revision": 53,
+        "exporter_revision": 55,
         "analytics_revision": 5,
         "viewer_revision": 15,
         "max_players": 16
       },
       "h1-performance-beta7-p9844-wasm-v1": {
-        "exporter_revision": 53,
+        "exporter_revision": 55,
         "analytics_revision": 5,
         "viewer_revision": 15,
         "max_players": 16
       },
       "h1-performance-beta8-p9848-wasm-v1": {
-        "exporter_revision": 54,
+        "exporter_revision": 55,
         "analytics_revision": 5,
         "viewer_revision": 15,
         "max_players": 16
@@ -757,6 +757,12 @@
           "analytics_revision": 5,
           "viewer_revision": 15,
           "max_players": 16
+        },
+        {
+          "exporter_revision": 55,
+          "analytics_revision": 5,
+          "viewer_revision": 15,
+          "max_players": 16
         }
       ],
       "h1-performance-beta7-p9844-wasm-v1": [
@@ -891,6 +897,12 @@
           "analytics_revision": 5,
           "viewer_revision": 15,
           "max_players": 16
+        },
+        {
+          "exporter_revision": 55,
+          "analytics_revision": 5,
+          "viewer_revision": 15,
+          "max_players": 16
         }
       ],
       "h1-performance-beta8-p9848-wasm-v1": [
@@ -1004,6 +1016,12 @@
         },
         {
           "exporter_revision": 54,
+          "analytics_revision": 5,
+          "viewer_revision": 15,
+          "max_players": 16
+        },
+        {
+          "exporter_revision": 55,
           "analytics_revision": 5,
           "viewer_revision": 15,
           "max_players": 16
@@ -2196,6 +2214,27 @@
       "revision": 54,
       "transport_contract": "HSFT0002",
       "wasm_sha256": "534de86051087d9a867273fa6434b4a99ac1eda3404a625290169c6e1775c229",
+      "glue_sha256": "7831471950beac4b41fad3280e640f179eac742d1e475b0c98b0cf169bea5e41"
+    },
+    {
+      "engine_profile": "h1-performance-beta6-p9839-wasm-v1",
+      "revision": 55,
+      "transport_contract": "HSFT0002",
+      "wasm_sha256": "f254ec249c63141c04a5a454ca27d5f265860466760bc276bf68b6acde223d42",
+      "glue_sha256": "722e5e7bc52140f4bef40f26c9cdb419bb823ca59b6b1567379531d7f3267917"
+    },
+    {
+      "engine_profile": "h1-performance-beta7-p9844-wasm-v1",
+      "revision": 55,
+      "transport_contract": "HSFT0002",
+      "wasm_sha256": "7c7657dc1c34168abb694b87dedffbc99e7a383829501bfc3e04dde04138a7eb",
+      "glue_sha256": "fac19de82c4e4fa711f301e35c51dd1edfea24746edc15c7ae6e11ee127b0985"
+    },
+    {
+      "engine_profile": "h1-performance-beta8-p9848-wasm-v1",
+      "revision": 55,
+      "transport_contract": "HSFT0002",
+      "wasm_sha256": "a0270fc19890734d3dd1ae01e2f7a7de0293295624ca403fd89c999186ced4d1",
       "glue_sha256": "7831471950beac4b41fad3280e640f179eac742d1e475b0c98b0cf169bea5e41"
     }
   ]

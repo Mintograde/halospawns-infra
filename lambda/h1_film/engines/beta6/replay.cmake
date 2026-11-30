@@ -1,3 +1,5 @@
+include("${CMAKE_CURRENT_LIST_DIR}/../pov-recovery/opening_join.cmake")
+
 function(hs_beta6_replace input anchor replacement)
     string(FIND "${${input}}" "${anchor}" first)
     string(FIND "${${input}}" "${anchor}" last REVERSE)
@@ -12,6 +14,7 @@ endfunction()
 function(hs_beta6_replay_source name input output)
     set(content "${${input}}")
     if(name STREQUAL "blampc_film.c")
+        hs_opening_client_join(content content)
         string(APPEND content "\nint hs_film_export_tick(int fallback)\n{\n    return (g_env.flags & BLAMPC_FILM_FLAG_CLIENT_VIEW) ? (int)g_frames - 1 : fallback;\n}\n")
     elseif(name STREQUAL "create_local_players.c")
         hs_beta6_replace(content "blampc_bots_create_players();" "blampc_bots_create_players();\n            hs_register_players();")

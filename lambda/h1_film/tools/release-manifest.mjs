@@ -61,7 +61,7 @@ export function createReleaseManifest(registry, releaseId, imageDigest) {
         assert.equal(requirements.network_host_bots,'halospawns.h1NetworkHostBots.v1');
       }
       if(recipe.viewer_revision<14)assert.equal(profile.port==='beta8',recipe.viewer_revision===13);
-      if(profile.port==='beta8') assert.ok(recipe.exporter_revision >= 35 && recipe.exporter_revision <= 54 && recipe.exporter_revision !== 41);
+      if(profile.port==='beta8') assert.ok(recipe.exporter_revision >= 35 && recipe.exporter_revision <= 55 && recipe.exporter_revision !== 41);
       if(recipe.viewer_revision<14)assert.equal(profile.port==='beta7',[11,12].includes(recipe.viewer_revision));
       if(profile.port==='beta7')assert.equal(recipe.exporter_revision>=33,[12,14,15].includes(recipe.viewer_revision));
       if(recipe.viewer_revision===12)assert.equal(requirements.large_match_replay,'halospawns.h1MatchReplay.v7');
