@@ -1,5 +1,22 @@
 # H1 film Lambda integration
 
+## Prisoner 50–29, manual dev repair (2026-12-01)
+
+Dev processed recovery upload `0515785c-9f04-5b32-8dd0-03c7152379c9` under
+the existing `20261130-r1` worker, policy 54 and Beta 8 exporter 55. The
+recovery ticket links the failed upload `8a25bf63-d4d9-46d2-aa57-da8a6b776a99`,
+its original S3 version and the exact version of the repair procedure published
+under its private `films/repairs/` prefix. The operator ran the procedure once
+and submitted the resulting film through normal dev intake.
+
+The procedure checks both file SHA-256 values. It restores two bits in each of
+zut's tick blocks 98 and 366, applies the same match's host pistol autoaim
+distance to zut's binary and text settings, and updates the enclosing client
+checksum. Zut's 59,240 frames passed all 494 world checks. All five tracks
+passed 2,470 recorded world checks with zero seed mismatches. The selected
+viewer contains all 91 verified entries. [Case-specific repair](tools/repairs/prisoner_8a25bf63.py)
+and [dev replay](https://dev.halospawns.com/viewer/replay/bfe20b6d-4cb9-48b7-a476-a00cfaaab88b).
+
 ## Duplicate opening client joins (2026-11-30 UTC)
 
 Exporter 55 for Betas 6, 7 and 8 applies a frame-zero remote join to a player
