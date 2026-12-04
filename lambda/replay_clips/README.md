@@ -36,6 +36,11 @@ Published assets use the existing version 1 or 2 delta container and a
 SHA-256 key under `replays/derived/viewer/clips/v1/`. A clip needs only its
 own file and the shared map assets to play.
 
+Beta 9 uses a revision 16 match artifact (`H1MV0011`). Its host and embedded
+client worlds use projection revision 17. The clip retains that world's
+revision, roster and clock. The API checks the compact clip against the
+expected world revision when the worker completes its lease.
+
 ## Playback overlays
 
 The clip detail includes a small kill feed indexed by frame in the published
@@ -118,3 +123,11 @@ component. After the API migration and compatible API release, publish worker
 code with `python scripts/publish-replay-clips.py`. Packaging takes the delta
 codec from the sibling `halospawns-svelte` checkout. Run the extractor
 regressions with `node --test lambda/replay_clips/cut.test.mjs`.
+
+The package also bundles the H1 match reader and its compact-storage modules.
+When a film release introduces a new match format, publish the updated clips
+bundle with the matching API reader. Check a cut against the original frames
+in the chosen host or client world, its thumbnail and playback at its share
+link. Dev clips worker 8 and API 383 recovered all 19 Beta 9 highlights from
+15 games on December 4, 2026. All 25,104 clip frames matched the selected
+source views. The 19 original share links retained their IDs.
