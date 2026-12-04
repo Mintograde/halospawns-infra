@@ -37,9 +37,9 @@ class MovementTests(unittest.TestCase):
                 self.assertEqual(worker.handler({}, context), {"processed": 1})
         product.assert_called_once_with("example", "field")
         self.assertEqual(api.call_args_list, [
-            call("claim_any", representation="paths", include_situations=True, group_game_formats=True),
+            call("claim_any", representation="paths", include_situations=True, group_game_formats=True, include_score=True),
             call("complete", lease="example", product={}),
-            call("claim_any", representation="field", include_situations=True, group_game_formats=True),
+            call("claim_any", representation="field", include_situations=True, group_game_formats=True, include_score=True),
         ])
 
     def test_pilot_claim_is_restricted_to_one_map_and_one_representation(self):

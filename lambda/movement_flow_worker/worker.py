@@ -1,5 +1,6 @@
 """Generate immutable player movement fields from selected replay worlds."""
 import gzip
+import score_timeline
 import hashlib
 import io
 import json
@@ -147,7 +148,7 @@ def host_range(options, source, revision):
     if not head.startswith(b"H1MV"):
         return 0, size, revision
     version, header_size, index_size, physical_size = struct.unpack_from("<4I", head, 8)
-    require(1 <= version <= 10 and head[:8] == f"H1MV{version:04d}".encode() and header_size == 64
+    require(1 <= version <= 11 and head[:8] == f"H1MV{version:04d}".encode() and header_size == 64
             and physical_size == size and 0 < index_size <= min(8 << 20, size-64), "match header")
     index = read_source(options, 64, index_size)
     digest = sha(index)
@@ -186,7 +187,7 @@ def game_products(job, directory, formats):
     options = {"Bucket": bucket, "Key": source["key"]}
     if source["version"]:
         options["VersionId"] = source["version"]
-    source_revision = job["revision"].removesuffix(".paths1").removesuffix(".situations1")
+    source_revision = job["revision"].removesuffix(".paths1").removesuffix(".situations1").removesuffix(".score1")
     source_hash, _, recipe = source_revision.partition(".")
     require(HASH.fullmatch(source_hash), "invalid source hash")
     playback = source["playback"] or {"tick_rate": 30, "source_tick_rate": 30}
@@ -200,8 +201,10 @@ def game_products(job, directory, formats):
     evidence = [pinned_map.get("sha256"), pinned_map.get("size_bytes"), job.get("item_period"),
                 job.get("births")]
     cache = Cache(S3)
+    def inputs(fmt):
+        return job["score_evidence"] if fmt == "score" else evidence if fmt == "situations" else None
     exact = {fmt: "games/products/" + fingerprint([fmt, source_hash, source["size_bytes"],
-             source["manifest_sha256"], clock, evidence if fmt == "situations" else None])
+             source["manifest_sha256"], clock, inputs(fmt)])
              for fmt in formats}
     products = {}
     started = time.perf_counter()
@@ -218,13 +221,13 @@ def game_products(job, directory, formats):
         # Reservoir priorities depend on the container hash. Reuse only the
         # unseeded native visits when a reparse changes the surrounding match.
         native_keys = {fmt: "games/host/" + fingerprint([fmt, host_hash, size, clock,
-                       evidence if fmt == "situations" else None]) for fmt in pending}
+                       inputs(fmt)]) for fmt in pending}
         documents = {}
         missing = []
         for fmt, data in zip(pending, pool.map(lambda k: cache.read(k, 16 << 20), native_keys.values()), strict=True):
             if data is None:
                 missing.append(fmt)
-            elif fmt == "field":
+            elif fmt in ("field", "score"):
                 products[fmt] = json.loads(data)
             else:
                 with gzip.GzipFile(fileobj=io.BytesIO(data)) as compressed:
@@ -238,6 +241,8 @@ def game_products(job, directory, formats):
                 if fmt == "situations":
                     (root / "situation-inputs.json").write_text(json.dumps(
                         situation_windows.map_config(job, stride, cache)), encoding="utf8")
+                elif fmt == "score":
+                    (root / fmt).write_text(json.dumps(score_timeline.score_config(job["score_evidence"])))
                 else:
                     (root / fmt).touch()
             subprocess.run([str(Path(__file__).with_name("movement_field")), source["format"], str(path),
@@ -251,7 +256,9 @@ def game_products(job, directory, formats):
         for fmt, raw in documents.items():
             require(len(raw) <= 64 << 20, "game field output limit")
             slots = json.loads(raw)
-            if fmt == "situations":
+            if fmt == "score":
+                products[fmt] = score_timeline.score_product(slots, job["score_evidence"])
+            elif fmt == "situations":
                 products[fmt] = situation_windows.game_product(slots, source_hash, publish)
             else:
                 paths = fmt == "paths"
@@ -264,7 +271,7 @@ def game_products(job, directory, formats):
                 groups = dict(pool.map(slot_field, ((s, r) for s, r in slots.items() if r)))
                 products[fmt] = {"games": 1, "observed": int(bool(groups)), "groups": groups}
             if fmt in missing:
-                saved = (json.dumps(products[fmt]).encode() if fmt == "field"
+                saved = (json.dumps(products[fmt]).encode() if fmt in ("field", "score")
                          else gzip.compress(raw, compresslevel=1, mtime=0))
                 if len(saved) <= 16 << 20:
                     writes[native_keys[fmt]] = saved
@@ -366,15 +373,15 @@ def streaming_scope(lease, representation):
 
 def handler(event, context):
     count = 0
-    restricted = event.get("situations_only", False)
+    restricted = "score" if event.get("score_only") else "situations" if event.get("situations_only") else None
     target = {key: event[key] for key in ("game_id", "map_id") if event.get(key)}
     while count < 16 and context.get_remaining_time_in_millis() > 270000:
         if restricted:
-            job = command("claim", representation="situations", **target)["job"]
+            job = command("claim", representation=restricted, **target)["job"]
         else:
             preferred = ("paths", "field", "situations")[count % 3]
             job = command("claim_any", representation=preferred, include_situations=True,
-                          group_game_formats=True)["job"]
+                          group_game_formats=True, include_score=True)["job"]
         if not job:
             break
         fmt = job.get("representation", "field")
@@ -404,7 +411,7 @@ def handler(event, context):
             for name, product in products.items():
                 if product is not None:
                     command("complete", lease=leases[name], product=product,
-                            **({"representation": "situations"} if name == "situations" else {}))
+                            **({"representation": name} if name in ("situations", "score") else {}))
                 del leases[name]
                 count += 1
             if leases:

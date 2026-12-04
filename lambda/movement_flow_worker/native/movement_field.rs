@@ -16,6 +16,8 @@ mod viewer {
 mod movement_paths;
 #[path = "../movement_rollup.rs"]
 mod movement_rollup;
+#[path = "../score_timeline.rs"]
+mod score_timeline;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 type Rows = BTreeMap<[i32; 4], [i64; 8]>;
@@ -32,6 +34,7 @@ struct Point {
 }
 
 struct Field {
+    score: Option<score_timeline::ScoreTimeline>,
     collect_cells: bool,
     situations: Option<viewer::Situations>,
     paths: Option<movement_paths::Paths>,
@@ -52,6 +55,7 @@ impl Field {
             return Err("invalid movement clock".into());
         }
         Ok(Self {
+            score: None,
             collect_cells: true,
             situations: None,
             paths: None,
@@ -204,6 +208,8 @@ struct RawStats {
 }
 #[derive(Deserialize)]
 struct RawPlayer {
+    score: Option<i32>,
+    ctf_score: Option<i32>,
     player_index: Option<i64>,
     name: Option<String>,
     deaths: Option<i64>,
@@ -279,6 +285,18 @@ impl<'de> Visitor<'de> for Ticks<'_> {
         let mut lives: [RecordedLife; SLOTS] = Default::default();
         while let Some(t) = seq.next_element::<RawTick>()? {
             let mut points = [None; SLOTS];
+            if let Some(score) = self.0.score.as_mut() {
+                let mut values = [None; SLOTS];
+                for p in &t.players {
+                    if p.derived_stats.as_ref().and_then(|s| s.is_hostman) == Some(true) { continue; }
+                    if let Some(slot) = p.player_index.and_then(|s| usize::try_from(s).ok())
+                        .and_then(|s| values.get_mut(s)) {
+                        *slot = if score.ctf { p.ctf_score } else { p.score };
+                    }
+                }
+                score.observe(self.0.frames, t.game_time_info.as_ref().and_then(|t| t.game_time)
+                    .or(t.current_tick), t.game_ended_this_tick == Some(true), values);
+            }
             for p in t.players {
                 if let Some(b) = &p.player_object_data
                     && let Some(life) = p
@@ -369,6 +387,11 @@ fn run() -> Result<()> {
         return Err("expected format, file, clock and frame bounds".into());
     };
     let mut field = Field::new(rate.parse()?, start.parse()?, end.parse()?)?;
+    if let Some(dir) = &batch && dir.join("score").is_file() {
+        let config: serde_json::Value = serde_json::from_reader(File::open(dir.join("score"))?)?;
+        field.score = Some(score_timeline::ScoreTimeline::new(field.rate,
+            config["ctf"].as_bool() == Some(true), config["frame_clock"].as_bool() == Some(true)));
+    }
     if let Some(config) = situation_config {
         if format != "viewer" {
             return Err("situation windows require a selected host viewer".into());
@@ -407,6 +430,9 @@ fn run() -> Result<()> {
         }
     } else {
         return Err("unknown movement source".into());
+    }
+    if let (Some(score), Some(dir)) = (&field.score, &batch) {
+        serde_json::to_writer(File::create(dir.join("score.json"))?, score)?;
     }
     if let Some(situations) = field.situations {
         if let Some(dir) = &batch {

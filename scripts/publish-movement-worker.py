@@ -28,6 +28,7 @@ def archive_package(directory):
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         files = {
             "worker.py": SOURCE / "worker.py",
+            "score_timeline.py": SOURCE / "score_timeline.py",
             "situation_windows.py": SOURCE / "situation_windows.py",
             "movement_paths.py": SOURCE / "movement_paths.py",
             "movement_cache.py": SOURCE / "movement_cache.py",

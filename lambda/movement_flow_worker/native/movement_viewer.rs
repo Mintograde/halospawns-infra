@@ -130,6 +130,39 @@ pub(super) fn movement_world(
                     Some(DecodedValue::Bool(true))
                 )
             });
+            if let Some(score) = field.score.as_mut()
+                && field.frames >= field.start
+                && field.frames <= field.end
+            {
+                let mut values = [None; crate::SLOTS];
+                if let Some(players) = tick
+                    .as_object()
+                    .and_then(|t| t.get("players"))
+                    .and_then(DecodedValue::as_array)
+                {
+                    for p in players {
+                        if p.as_object()
+                            .and_then(|p| p.get("derived_stats"))
+                            .and_then(DecodedValue::as_object)
+                            .is_some_and(|s| {
+                                matches!(s.get("is_hostman"), Some(DecodedValue::Bool(true)))
+                            })
+                        {
+                            continue;
+                        }
+                        if let Some(slot) = movement_number(p, "player_index")
+                            .filter(|v| v.fract() == 0. && *v >= 0.)
+                            .and_then(|v| values.get_mut(v as usize))
+                        {
+                            *slot =
+                                movement_number(p, if score.ctf { "ctf_score" } else { "score" })
+                                    .filter(|v| v.fract() == 0.)
+                                    .map(|v| v as i32);
+                        }
+                    }
+                }
+                score.observe(field.frames, clock.map(|v| v as i64), ended, values);
+            }
             if let Some(situations) = field.situations.as_mut() {
                 field.ended |= ended;
                 if field.frames >= field.start && field.frames < field.end && !field.ended {
