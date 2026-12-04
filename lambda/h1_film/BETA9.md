@@ -220,3 +220,30 @@ Frontend `b06a579` uses the recorded tick rate for the combat event list's
 two-second lead-in. The 30 Hz Downrush stick at tick 2,469 opens at 2,409.
 The site's game-detail links and the viewer event list use the same interval
 at both 30 and 120 Hz. [Dev frontend deployment](https://github.com/Mintograde/halospawns-svelte/actions/runs/47277923980)
+
+## Linux host projectile playback
+
+On the Prisoner 30–50 recording, a plasma projectile's trajectory first
+diverged at tick 20,028. Exporter 58 then failed the recorded host world
+hash at 20,040. Beta 9's Linux server rounds the projectile's vertical
+wander multiplication to single precision. Windows x86 keeps the intermediate
+product in x87 through the subtraction. Exporter 59 reads the build label of
+each world and uses the Linux calculation for recordings labeled `Linux server`.
+The four embedded Windows recordings use the Windows calculation.
+
+The original film and approved map reproduced on the Linux server built from
+`beta-9`. The worker matched its host world hash on each of 54,049 ticks and
+matched the native Windows reference on every tick of the four player views.
+All five worlds passed their 451 recorded hash checks and every recorded RNG
+check. The archive for worker `20261204-r3` includes the Prisoner case and the
+5,400-tick Windows projectile regression. The source film SHA-256 is
+`aaf9de18b6b46cb94b813dc2f73197e131a529d62f80220f3140dec21463326e`.
+
+Dev activated exporter 59 under policy 57, with API 379 and world worker 11.
+Recovery upload `6eba8501-a90b-5b5c-8953-770afc8ad6b7` links to failed
+upload `1a935494-7fcd-4599-aadd-ee293e440c99` and its original S3 version.
+The selected replay contains all five views, and the live scoreboard matches
+the packaged result of Red 30, Blue 50. The CDN download passed the stored
+SHA-256 and byte-range checks. All 3,120 earlier replay selections retained
+their viewer and statistic hashes. [Dev game](https://dev.halospawns.com/games/8a84cf97-29cb-42cf-a2b8-c399f22a39a7)
+and [dev replay](https://dev.halospawns.com/viewer/replay/e3e819dc-80ba-4311-b60a-8abf52dd2e08).

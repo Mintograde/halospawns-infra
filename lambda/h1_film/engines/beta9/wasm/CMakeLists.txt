@@ -156,10 +156,11 @@ foreach(source IN LISTS engine_sources)
             "rating = (float)(hs_beta9_native_friendly_bonus(player_index, starting_location) * (double)rating);")
     endif()
     if(source MATCHES "/projectile_update\\.c$")
-        # The x86 binary keeps the returned waveform sample in x87 for both
-        # the multiplication and subtraction, then stores the float angle.
-        hs_beta9_replace(ported "wander_angles.n[1] = -((periodic_function_evaluate"
-            "wander_angles.n[1] = -(((double)periodic_function_evaluate")
+        hs_beta9_replace(ported [=[wander_angles.n[1] = -((periodic_function_evaluate(_periodic_function_wander, ((float)elevation_seed * 0.011111111f))
+                                                      * 1.5707964f) - 3.1415927f);]=]
+            [=[wander_angles.n[1] = hs_beta9_wander_elevation(periodic_function_evaluate(
+                    _periodic_function_wander, (float)elevation_seed * 0.011111111f));]=])
+        string(PREPEND ported "#include \"recorder-precision.h\"\n")
     endif()
     if(ported MATCHES "_iobuf")
         string(REPLACE "typedef struct _iobuf _iobuf;" "" ported "${ported}")
@@ -223,6 +224,12 @@ string(REGEX REPLACE "static void film_kf_head_now\\(film_kf_head \\*h\\)[\r\n]+
 string(REGEX REPLACE "static const IMAGE_NT_HEADERS \\*film_exe_headers\\(void\\)[\r\n]+\\{[^}]*\\}" "" film_source "${film_source}")
 string(REGEX REPLACE "static void film_kf_head_for\\([^)]*\\)[\r\n]+\\{[^}]*\\}" "static void film_kf_head_for(film_kf_head *h, const blampc_film_envelope *e, unsigned int layout) { abort(); }" film_source "${film_source}")
 string(REGEX REPLACE "static int film_kf_other_build\\([^)]*\\)[\r\n]+\\{[^}]*\\}" "static int film_kf_other_build(const char *kf) { return 1; }" film_source "${film_source}")
+string(APPEND film_source [=[
+int hs_beta9_linux_server_film(void)
+{
+    return g_playing && !strncmp(g_env.build, "Linux server", sizeof("Linux server"));
+}
+]=])
 write_if_changed("${CMAKE_CURRENT_BINARY_DIR}/film_sequential.c" "${film_source}")
 
 file(READ "${H1_SOURCE}/host/main.c" main_source)

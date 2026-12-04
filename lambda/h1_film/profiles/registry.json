@@ -53,7 +53,7 @@
         "max_players": 16
       },
       "h1-performance-beta9-p9871-wasm-v1": {
-        "exporter_revision": 58,
+        "exporter_revision": 59,
         "analytics_revision": 5,
         "viewer_revision": 16,
         "max_players": 16
@@ -1049,6 +1049,12 @@
         },
         {
           "exporter_revision": 58,
+          "analytics_revision": 5,
+          "viewer_revision": 16,
+          "max_players": 16
+        },
+        {
+          "exporter_revision": 59,
           "analytics_revision": 5,
           "viewer_revision": 16,
           "max_players": 16
@@ -2308,6 +2314,13 @@
       "revision": 58,
       "transport_contract": "HSFT0002",
       "wasm_sha256": "23762aaa030dec5ed47c620112fd088cb607c73a92e85ada24886714fd37a349",
+      "glue_sha256": "a96b2e7b919dfb55a554f72dbbe51f7815c65bc11b65793861f89499bcfba333"
+    },
+    {
+      "engine_profile": "h1-performance-beta9-p9871-wasm-v1",
+      "revision": 59,
+      "transport_contract": "HSFT0002",
+      "wasm_sha256": "558f6b277a6aee383c85392a78d1d3ee94a079ef02fd12525d6c4284b240f4eb",
       "glue_sha256": "a96b2e7b919dfb55a554f72dbbe51f7815c65bc11b65793861f89499bcfba333"
     }
   ]
