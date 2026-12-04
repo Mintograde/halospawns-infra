@@ -24,6 +24,11 @@ extern void hs_original_game_statistics_record_kill(int, int, int, short);
 typedef struct {
     unsigned int shot;
     int weapon, owner;
+#ifdef H1_STUCK_GRENADE_KILLS
+    /* Zero is an empty binding. A live salted object handle has a nonzero identifier. */
+    unsigned int stuck_projectile, stuck_body;
+    int stuck_owner;
+#endif
 #ifdef H1_SNIPER_KILLS
     int scope;
 #endif
@@ -208,6 +213,28 @@ void projectile_detonate(int handle, unsigned char first, float remaining)
     hs_current = previous;
 }
 
+#ifdef H1_STUCK_GRENADE_KILLS
+void hs_stuck_detonation(int handle)
+{
+    const object_header_datum *projectile = lookup(handle, 5);
+    const tag_block *block = global_game_globals ? &global_game_globals->grenades : NULL;
+    int i, body;
+    hs_current.stuck_projectile = hs_current.stuck_body = 0;
+    if (!projectile || !block || !block->address) return;
+    body = projectile->datum->object.parent_object_index;
+    for (i = 0; i < block->count; ++i) {
+        const game_globals_grenade *grenade = (const game_globals_grenade *)block->address + i;
+        if (grenade->projectile.index == projectile->datum->definition_index) {
+            hs_current.stuck_projectile = (unsigned int)handle;
+            if (lookup(body, 0) && hs_slot(player_index_from_unit_index(body)) >= 0)
+                hs_current.stuck_body = (unsigned int)body;
+            hs_current.stuck_owner = projectile->datum->object.owner_player_index;
+            return;
+        }
+    }
+}
+#endif
+
 int effect_allocate(int definition, int owner, unsigned char deterministic)
 {
     int handle = hs_original_effect_allocate(definition, owner, deterministic);
@@ -389,6 +416,22 @@ void hs_combat_death(int kind, int killer, int victim)
     death->kind = kind >= 0 && kind < 4 ? kind : 4;
     death->killer = hs_slot(killer);
     death->victim = slot;
+#ifdef H1_STUCK_GRENADE_KILLS
+    {
+        const int lethal = hs_aftermath_damage && hs_aftermath_target == slot && hs_sniper_scored_body != -1
+            && hs_sniper_scored_body == hs_sniper_lethal_body;
+        const int credited = lethal && killer != -1 && hs_aftermath_damage->owner_player_index == killer;
+        const int bound = credited && hs_current.stuck_projectile && hs_current.stuck_owner == killer;
+        unsigned int report = 0;
+#ifdef H1_GAMEPLAY_EXPORT
+        report = hs_gameplay_deal;
+#endif
+        fprintf(stderr, "[h1-stuck-death] clock=%d kind=%d killer=%d victim=%d unit=%u tag=%u credit=%d projectile=%u parent=%u report=%u\n",
+                game_time_get(), death->kind, death->killer, slot, (unsigned int)hs_sniper_scored_body,
+                lethal ? (unsigned int)hs_aftermath_damage->definition_index : UINT32_MAX,
+                lethal ? credited : -1, bound ? hs_current.stuck_projectile : 0, bound ? hs_current.stuck_body : 0, report);
+    }
+#endif
     if (kind == 0 && death->killer >= 0) hs_award_eligible[death->killer] = 1;
     death->weapon = death->headshot = -1;
     death->killer_present = hs_position(killer, death->killer_position);

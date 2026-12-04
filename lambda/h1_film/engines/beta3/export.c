@@ -346,6 +346,24 @@ void hs_export_tick(FILE *out, int frame)
     if (previous >= 0 && tick != previous + 1) hs_fail("simulation clock skipped a tick");
     previous = tick;
     hs_tick = tick;
+#if defined(H1_STUCK_GRENADE_KILLS) && !defined(__EMSCRIPTEN__)
+    /* The local historical pass needs the scoring observations and the
+     * ordinary simulation verification, without serializing a second viewer. */
+    {
+        static int evidence_only = -1;
+        if (evidence_only < 0) evidence_only = getenv("H1_EXPORT_STUCK_ONLY") != NULL;
+        if (evidence_only) {
+            hs_begin(NULL, 1);
+#ifdef H1_SPAWN_EVENTS
+            hs_spawn_frame();
+#endif
+            hs_combat_frame(tick);
+            hs_end();
+            hs_used = 0;
+            return;
+        }
+    }
+#endif
     hs_begin(NULL, 1);
     hs_int("current_tick", tick);
     hs_double("current_game_time_seconds", (double)tick / TICKS_PER_SECOND);

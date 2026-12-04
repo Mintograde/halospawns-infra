@@ -86,7 +86,7 @@ test('melee defaults retain old recipes and require the new reader',()=>{
 
 test('client release keeps authoritative defaults and registers its separate recipe',()=>{
   const value=manifest(registry);
-  assert.equal(value.defaults[profile].exporter_revision,46);
+  assert.equal(value.defaults[profile].exporter_revision,60);
   assert.equal(value.client_view_recipes[profile][0].exporter_revision,13);
   for(const mutate of [
     r=>r.processing.recipes[profile].push(r.processing.client_view_recipes[profile][0]),
@@ -106,8 +106,8 @@ test('historical manifests do not acquire a client recipe field',()=>{
 
 test('compatible client default retains the older Beta 6 recipes and exact simulation binaries',()=>{
   const id='h1-performance-beta6-p9839-wasm-v1',value=manifest(registry);
-  assert.deepEqual(value.defaults[id],{exporter_revision:55,analytics_revision:5,viewer_revision:15,max_players:16});
-  assert.deepEqual(value.recipes[id].map(r=>[r.exporter_revision,r.viewer_revision]),[[14,6],[15,6],[16,7],[17,8],[18,9],[19,9],[20,9],[21,9],[22,10],[23,10],[24,10],[26,10],[27,10],[28,10],[29,10],[30,10],[32,10],[34,10],[36,10],[37,10],[38,10],[39,10],[40,14],[42,14],[43,14],[44,14],[45,14],[46,14],[50,15],[52,15],[53,15],[55,15]]);
+  assert.deepEqual(value.defaults[id],{exporter_revision:60,analytics_revision:5,viewer_revision:15,max_players:16});
+  assert.deepEqual(value.recipes[id].map(r=>[r.exporter_revision,r.viewer_revision]),[[14,6],[15,6],[16,7],[17,8],[18,9],[19,9],[20,9],[21,9],[22,10],[23,10],[24,10],[26,10],[27,10],[28,10],[29,10],[30,10],[32,10],[34,10],[36,10],[37,10],[38,10],[39,10],[40,14],[42,14],[43,14],[44,14],[45,14],[46,14],[50,15],[52,15],[53,15],[55,15],[60,15]]);
   const old=registry.exporters.find(e=>e.engine_profile===id&&e.revision===16);
   assert.deepEqual(registry.exporters.find(e=>e.engine_profile===id&&e.revision===17),{...old,revision:17});
   assert.deepEqual(registry.exporters.find(e=>e.engine_profile===id&&e.revision===18),{...old,revision:18});
@@ -222,7 +222,7 @@ test('Beta 8 binds the exact new source, protocol, recipe and reader without alt
   const p=registry.profiles.find(p=>p.id===id);
   assert.equal(p.source.git_commit,'3194e680896cead7326c2a3fcb9e35e85de1d7cc');
   assert.equal(p.protocol_revision,9848);
-  assert.deepEqual(value.defaults[id],{exporter_revision:55,analytics_revision:5,viewer_revision:15,max_players:16});
+  assert.deepEqual(value.defaults[id],{exporter_revision:60,analytics_revision:5,viewer_revision:15,max_players:16});
   assert.deepEqual(registry.exporters.find(e=>e.engine_profile===id && e.revision===54),
     {...registry.exporters.find(e=>e.engine_profile===id && e.revision===53),revision:54});
   const prior=registry.exporters.find(e=>e.engine_profile===id&&e.revision===50);
@@ -239,6 +239,7 @@ test('Beta 8 binds the exact new source, protocol, recipe and reader without alt
     {...value.defaults[id],exporter_revision:52},
     {...value.defaults[id],exporter_revision:53},
     {...value.defaults[id],exporter_revision:54},
+    {...value.defaults[id],exporter_revision:55},
     value.defaults[id]
   ]);
   for(const mutate of [
@@ -252,7 +253,8 @@ test('Beta 8 binds the exact new source, protocol, recipe and reader without alt
 test('remote melee defaults require their reader and retain all previous recipes',()=>{
   const value=manifest(registry);
   for(const p of registry.profiles.filter(p=>['beta5','beta6','beta7','beta8'].includes(p.port))) {
-    assert.equal(value.defaults[p.id].exporter_revision,{beta5:46,beta6:55,beta7:55,beta8:55}[p.port]);
+    assert.equal(value.defaults[p.id].exporter_revision,60);
+    assert.ok(value.recipes[p.id].some(r=>r.exporter_revision===(p.port==='beta5'?46:55)));
     assert.ok(value.recipes[p.id].some(r=>r.exporter_revision===(p.port==='beta8'?35:34)));
   }
   const bad=structuredClone(registry);delete bad.processing.requirements.remote_melee_timing;
@@ -293,4 +295,17 @@ test('Beta 9 accepts recorded 30/120 Hz with its source-bound viewer and exporte
   assert.throws(()=>manifest(missing));
   assert.equal(release.requirements.beta9, 'halospawns.h1Beta9.v1');
   assert.equal(registry.profiles.find(p => p.id === id).protocol_revision, 9871);
+});
+
+test('older stuck grenade recipes require their reader and keep the prior host and client binaries', () => {
+  const value = manifest(registry);
+  for (const p of throughBeta8) {
+    const recipes = value.recipes[p.id];
+    assert.deepEqual(value.defaults[p.id], {...recipes.at(-2), exporter_revision:60});
+    const binary = revision => registry.exporters.find(e => e.engine_profile === p.id && e.revision === revision);
+    assert.notEqual(binary(60).wasm_sha256, binary(recipes.at(-2).exporter_revision).wasm_sha256);
+  }
+  const bad = structuredClone(registry);
+  delete bad.processing.requirements.reconstructed_sticks;
+  assert.throws(() => manifest(bad));
 });

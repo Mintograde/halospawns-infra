@@ -11,43 +11,43 @@
   "processing": {
     "defaults": {
       "h1-performance-beta3-p45-wasm-v1": {
-        "exporter_revision": 46,
+        "exporter_revision": 60,
         "analytics_revision": 4,
         "viewer_revision": 4,
         "max_players": 4
       },
       "h1arena-197bb65c-p9111-wasm-v1": {
-        "exporter_revision": 46,
+        "exporter_revision": 60,
         "analytics_revision": 4,
         "viewer_revision": 4,
         "max_players": 4
       },
       "h1-performance-beta4-p9803-wasm-v1": {
-        "exporter_revision": 46,
+        "exporter_revision": 60,
         "analytics_revision": 4,
         "viewer_revision": 5,
         "max_players": 16
       },
       "h1-performance-beta5-p9818-wasm-v1": {
-        "exporter_revision": 46,
+        "exporter_revision": 60,
         "analytics_revision": 5,
         "viewer_revision": 5,
         "max_players": 16
       },
       "h1-performance-beta6-p9839-wasm-v1": {
-        "exporter_revision": 55,
+        "exporter_revision": 60,
         "analytics_revision": 5,
         "viewer_revision": 15,
         "max_players": 16
       },
       "h1-performance-beta7-p9844-wasm-v1": {
-        "exporter_revision": 55,
+        "exporter_revision": 60,
         "analytics_revision": 5,
         "viewer_revision": 15,
         "max_players": 16
       },
       "h1-performance-beta8-p9848-wasm-v1": {
-        "exporter_revision": 55,
+        "exporter_revision": 60,
         "analytics_revision": 5,
         "viewer_revision": 15,
         "max_players": 16
@@ -204,6 +204,12 @@
           "analytics_revision": 4,
           "viewer_revision": 4,
           "max_players": 4
+        },
+        {
+          "exporter_revision": 60,
+          "analytics_revision": 4,
+          "viewer_revision": 4,
+          "max_players": 4
         }
       ],
       "h1arena-197bb65c-p9111-wasm-v1": [
@@ -311,6 +317,12 @@
         },
         {
           "exporter_revision": 46,
+          "analytics_revision": 4,
+          "viewer_revision": 4,
+          "max_players": 4
+        },
+        {
+          "exporter_revision": 60,
           "analytics_revision": 4,
           "viewer_revision": 4,
           "max_players": 4
@@ -439,6 +451,12 @@
         },
         {
           "exporter_revision": 46,
+          "analytics_revision": 4,
+          "viewer_revision": 5,
+          "max_players": 16
+        },
+        {
+          "exporter_revision": 60,
           "analytics_revision": 4,
           "viewer_revision": 5,
           "max_players": 16
@@ -573,6 +591,12 @@
         },
         {
           "exporter_revision": 46,
+          "analytics_revision": 5,
+          "viewer_revision": 5,
+          "max_players": 16
+        },
+        {
+          "exporter_revision": 60,
           "analytics_revision": 5,
           "viewer_revision": 5,
           "max_players": 16
@@ -770,6 +794,12 @@
           "analytics_revision": 5,
           "viewer_revision": 15,
           "max_players": 16
+        },
+        {
+          "exporter_revision": 60,
+          "analytics_revision": 5,
+          "viewer_revision": 15,
+          "max_players": 16
         }
       ],
       "h1-performance-beta7-p9844-wasm-v1": [
@@ -910,6 +940,12 @@
           "analytics_revision": 5,
           "viewer_revision": 15,
           "max_players": 16
+        },
+        {
+          "exporter_revision": 60,
+          "analytics_revision": 5,
+          "viewer_revision": 15,
+          "max_players": 16
         }
       ],
       "h1-performance-beta8-p9848-wasm-v1": [
@@ -1032,6 +1068,12 @@
           "analytics_revision": 5,
           "viewer_revision": 15,
           "max_players": 16
+        },
+        {
+          "exporter_revision": 60,
+          "analytics_revision": 5,
+          "viewer_revision": 15,
+          "max_players": 16
         }
       ],
       "h1-performance-beta9-p9871-wasm-v1": [
@@ -1101,7 +1143,8 @@
       "verified_pov_recovery": "halospawns.h1VerifiedPovRecovery.v1",
       "capped_client_network": "halospawns.h1MatchReplay.v10",
       "beta9": "halospawns.h1Beta9.v1",
-      "native_kill_awards": "halospawns.h1NativeKillAwards.v1"
+      "native_kill_awards": "halospawns.h1NativeKillAwards.v1",
+      "reconstructed_sticks": "halospawns.h1StuckGrenades.v1"
     },
     "client_view_recipes": {
       "h1-performance-beta5-p9818-wasm-v1": [
@@ -2322,6 +2365,55 @@
       "transport_contract": "HSFT0002",
       "wasm_sha256": "558f6b277a6aee383c85392a78d1d3ee94a079ef02fd12525d6c4284b240f4eb",
       "glue_sha256": "a96b2e7b919dfb55a554f72dbbe51f7815c65bc11b65793861f89499bcfba333"
+    },
+    {
+      "engine_profile": "h1-performance-beta3-p45-wasm-v1",
+      "revision": 60,
+      "transport_contract": "HSFT0002",
+      "wasm_sha256": "021758c2ec842de686d3c1cbb73aa566cc89e2e18ae2b6770bf731e6c84a5f52",
+      "glue_sha256": "f9ef73522692ffc0067378d67ef7dac7ab4bbc67f7dab8a85f0624c3b4c17bdc"
+    },
+    {
+      "engine_profile": "h1arena-197bb65c-p9111-wasm-v1",
+      "revision": 60,
+      "transport_contract": "HSFT0002",
+      "wasm_sha256": "5d5eeb4d973fbcf2e1d6f838283ed781f7a530470f1dda1efb3fb4556c70a6ad",
+      "glue_sha256": "930fa1d2133f1a03d73a787346f5d1f85c8ebd1d4d782ce50dba2a36161bcae2"
+    },
+    {
+      "engine_profile": "h1-performance-beta4-p9803-wasm-v1",
+      "revision": 60,
+      "transport_contract": "HSFT0002",
+      "wasm_sha256": "e28e275b40d80b7aa26a718e20af3d7180d732082aa0579d59039d1199f2ce1c",
+      "glue_sha256": "7b8471463e4d6dcae563c23dce3a7ccd36c6e4f3e5a27b969c15d907ce345b54"
+    },
+    {
+      "engine_profile": "h1-performance-beta5-p9818-wasm-v1",
+      "revision": 60,
+      "transport_contract": "HSFT0002",
+      "wasm_sha256": "3f5ebddb4eb39f8f4db152d78686d3763fbb2d10850bf4583ba5ca02a6b7267d",
+      "glue_sha256": "ef6ef93363fac552ce02642513f79f983cd265bfc6bce1b12facc61fa05627f8"
+    },
+    {
+      "engine_profile": "h1-performance-beta6-p9839-wasm-v1",
+      "revision": 60,
+      "transport_contract": "HSFT0002",
+      "wasm_sha256": "86c86600898b5687dcb3c893be3c2b9e23c44b4767e936f61ecd745c26a83e7f",
+      "glue_sha256": "722e5e7bc52140f4bef40f26c9cdb419bb823ca59b6b1567379531d7f3267917"
+    },
+    {
+      "engine_profile": "h1-performance-beta7-p9844-wasm-v1",
+      "revision": 60,
+      "transport_contract": "HSFT0002",
+      "wasm_sha256": "b2044775dd767137e55616d850d880fdf7c978272f54da6c5f87c1a3cee7f837",
+      "glue_sha256": "fac19de82c4e4fa711f301e35c51dd1edfea24746edc15c7ae6e11ee127b0985"
+    },
+    {
+      "engine_profile": "h1-performance-beta8-p9848-wasm-v1",
+      "revision": 60,
+      "transport_contract": "HSFT0002",
+      "wasm_sha256": "5bd347d20dca4c89dc966e429ec7131e7cb05ca9adc2d285d88c951fe6ac6d61",
+      "glue_sha256": "7831471950beac4b41fad3280e640f179eac742d1e475b0c98b0cf169bea5e41"
     }
   ]
 }

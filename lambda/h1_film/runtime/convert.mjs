@@ -20,6 +20,7 @@ import {ClientDesync,completedClientDesync,canVerifyRejectedClient,clientDesyncE
 import {ClientRosterMismatch,completedClientRosterMismatch} from './client-roster.mjs';
 import {inspectMatchFilm,matchFilmPolicy} from './match-film.mjs';
 import {buildGameplayMetrics} from './gameplay-source.mjs';
+import {buildStuckGrenades, STUCK_EXPORTER} from './stuck-grenades.mjs';
 import {applySniperFeed} from './kill-feed.mjs';
 import {buildSpawnMetrics} from './spawn-metrics.mjs';
 import {compatibleClientBuild, EMPTY_CLIENT_BUILD_EXPORTER, clientTextSettingsRate} from './client-build.mjs';
@@ -373,17 +374,22 @@ async function convertAttempt(options, opening) {
     const encodingPath = join(stage,'candidate','encoding.json');
     const encoding = analyticsRevision === 5 || values.analytics || values['trusted-local']
       ? JSON.parse(await readFile(encodingPath,'utf8')) : null;
-    let feedWeapons;
+    let feedWeapons, grenadeDeals;
     if (analyticsRevision === 5) {
       const gameplayStarted = performance.now();
       assert.ok(['beta5','beta6','beta7','beta8', 'beta9'].includes(profile.port) && profile.exporter_revision >= 19,
         'Gameplay metrics require a registered gameplay exporter');
-      ({gameplay:encoding.native_analytics.gameplay, feedWeapons} = await buildGameplayMetrics({film:values.film,
+      ({gameplay:encoding.native_analytics.gameplay, feedWeapons, grenadeDeals} = await buildGameplayMetrics({film:values.film,
         evidence:join(stage,'candidate','gameplay.ndjson'),encoding,includeEstimates:profile.exporter_revision>=21,
         nativeAwards:profile.port === 'beta9' && profile.exporter_revision >= 57,
         definitionVersion:profile.exporter_revision>=24?2:1,exporterRevision:profile.exporter_revision}));
       encoding.native_analytics.schema = 'halospawns.h1NativeAnalytics.v3';
       report.timing.gameplay_seconds = (performance.now() - gameplayStarted) / 1000;
+    }
+    if (values.analytics && profile.port !== 'beta9' && profile.exporter_revision === STUCK_EXPORTER) {
+      const metric = await buildStuckGrenades({log, map:stagedMap, film:values.film, encoding, port:profile.port, deals:grenadeDeals});
+      const gameplay = encoding.native_analytics.gameplay ??= {schema:'halospawns.h1GameplayMetrics.v1', metrics:[]};
+      gameplay.metrics.push(metric);
     }
     if (values.analytics && profile.exporter_revision >= 32) {
       encoding.native_analytics.spawn_metrics = await buildSpawnMetrics({

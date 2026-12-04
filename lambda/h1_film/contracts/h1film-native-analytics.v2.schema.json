@@ -1,6 +1,578 @@
 {
-  "$comment": "Generated from API schemas/h1film_combat.py SHA256 06b26bd97f640846c2edef1ee40278bd7f6cf0bbf0744edffbff2540e0f239cf",
+  "$comment": "Generated from API schemas/h1film_gameplay.py SHA256 719b986df2bc49da90bf249e9714e39af3eab742c6f4ac3526702751231b3d8e",
   "$defs": {
+    "ClientMeleeTiming": {
+      "additionalProperties": false,
+      "properties": {
+        "client_account_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Client Account Sha256",
+          "type": "string"
+        },
+        "epoch": {
+          "maximum": 65535,
+          "minimum": 0,
+          "title": "Epoch",
+          "type": "integer"
+        },
+        "first_damage_source_tick": {
+          "exclusiveMaximum": 432000,
+          "minimum": 0,
+          "title": "First Damage Source Tick",
+          "type": "integer"
+        },
+        "first_report_client_tick": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "title": "First Report Client Tick",
+          "type": "integer"
+        },
+        "first_sequence": {
+          "maximum": 65535,
+          "minimum": 0,
+          "title": "First Sequence",
+          "type": "integer"
+        },
+        "first_shot_index": {
+          "exclusiveMaximum": 65536,
+          "minimum": 0,
+          "title": "First Shot Index",
+          "type": "integer"
+        },
+        "first_verdict_index": {
+          "exclusiveMaximum": 65536,
+          "minimum": 0,
+          "title": "First Verdict Index",
+          "type": "integer"
+        },
+        "host_first_action_source_tick": {
+          "exclusiveMaximum": 432000,
+          "minimum": 0,
+          "title": "Host First Action Source Tick",
+          "type": "integer"
+        },
+        "host_grenade_source_tick": {
+          "exclusiveMaximum": 432000,
+          "minimum": 0,
+          "title": "Host Grenade Source Tick",
+          "type": "integer"
+        },
+        "host_second_action_source_tick": {
+          "exclusiveMaximum": 432000,
+          "minimum": 0,
+          "title": "Host Second Action Source Tick",
+          "type": "integer"
+        },
+        "machine_slot": {
+          "maximum": 15,
+          "minimum": 0,
+          "title": "Machine Slot",
+          "type": "integer"
+        },
+        "method": {
+          "const": "client_accepted_reports_v1",
+          "title": "Method",
+          "type": "string"
+        },
+        "minimum_recovery_ticks": {
+          "exclusiveMinimum": 0,
+          "maximum": 508,
+          "title": "Minimum Recovery Ticks",
+          "type": "integer"
+        },
+        "second_report_client_tick": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "title": "Second Report Client Tick",
+          "type": "integer"
+        },
+        "second_sequence": {
+          "maximum": 65535,
+          "minimum": 0,
+          "title": "Second Sequence",
+          "type": "integer"
+        },
+        "second_shot_index": {
+          "exclusiveMaximum": 65536,
+          "minimum": 0,
+          "title": "Second Shot Index",
+          "type": "integer"
+        },
+        "second_verdict_index": {
+          "exclusiveMaximum": 65536,
+          "minimum": 0,
+          "title": "Second Verdict Index",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "method",
+        "first_damage_source_tick",
+        "first_report_client_tick",
+        "second_report_client_tick",
+        "minimum_recovery_ticks",
+        "machine_slot",
+        "epoch",
+        "first_sequence",
+        "second_sequence",
+        "first_verdict_index",
+        "second_verdict_index",
+        "host_first_action_source_tick",
+        "host_grenade_source_tick",
+        "host_second_action_source_tick",
+        "client_account_sha256",
+        "first_shot_index",
+        "second_shot_index"
+      ],
+      "title": "ClientMeleeTiming",
+      "type": "object"
+    },
+    "GameplayCoverage": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "missing_shot_evidence",
+                "missing_melee_evidence",
+                "missing_grenade_evidence",
+                "partial_recording"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reason"
+        },
+        "status": {
+          "enum": [
+            "complete",
+            "partial"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "reason"
+      ],
+      "title": "GameplayCoverage",
+      "type": "object"
+    },
+    "GameplayEstimates": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "maximum": 8192,
+          "minimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "examples": {
+          "items": {
+            "$ref": "#/$defs/GameplayExample"
+          },
+          "maxItems": 8192,
+          "title": "Examples",
+          "type": "array"
+        },
+        "method": {
+          "const": "host_sequence_previous_12",
+          "title": "Method",
+          "type": "string"
+        },
+        "schema": {
+          "const": "halospawns.h1GameplayEstimates.v1",
+          "title": "Schema",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "method",
+        "count",
+        "examples"
+      ],
+      "title": "GameplayEstimates",
+      "type": "object"
+    },
+    "GameplayExample": {
+      "additionalProperties": false,
+      "properties": {
+        "end_source_tick": {
+          "exclusiveMaximum": 432000,
+          "minimum": 0,
+          "title": "End Source Tick",
+          "type": "integer"
+        },
+        "grenade_evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GrenadeDamage"
+            },
+            {
+              "$ref": "#/$defs/GrenadeDetonation"
+            },
+            {
+              "$ref": "#/$defs/GrenadeReport"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grenade Evidence"
+        },
+        "kill_event_index": {
+          "maximum": 8192,
+          "minimum": 0,
+          "title": "Kill Event Index",
+          "type": "integer"
+        },
+        "melee_timing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MeleeTiming"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "native_award": {
+          "anyOf": [
+            {
+              "enum": [
+                "pgcr_three_shot",
+                "kill_feed_assassination",
+                "kill_feed_stuck"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Native Award"
+        },
+        "remote_melee_timing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RemoteMeleeTiming"
+            },
+            {
+              "$ref": "#/$defs/ClientMeleeTiming"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Remote Melee Timing"
+        },
+        "start_source_tick": {
+          "exclusiveMaximum": 432000,
+          "minimum": 0,
+          "title": "Start Source Tick",
+          "type": "integer"
+        },
+        "victim_slot": {
+          "maximum": 15,
+          "minimum": 0,
+          "title": "Victim Slot",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kill_event_index",
+        "victim_slot",
+        "start_source_tick",
+        "end_source_tick"
+      ],
+      "title": "GameplayExample",
+      "type": "object"
+    },
+    "GameplayMetric": {
+      "additionalProperties": false,
+      "properties": {
+        "definition_version": {
+          "enum": [
+            1,
+            2,
+            3
+          ],
+          "title": "Definition Version",
+          "type": "integer"
+        },
+        "id": {
+          "enum": [
+            "pistol_three_shot_kills",
+            "backwhack_kills",
+            "double_melee_kills",
+            "stuck_grenade_kills"
+          ],
+          "title": "Id",
+          "type": "string"
+        },
+        "players": {
+          "items": {
+            "$ref": "#/$defs/GameplayPlayer"
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "title": "Players",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "definition_version",
+        "players"
+      ],
+      "title": "GameplayMetric",
+      "type": "object"
+    },
+    "GameplayMetrics": {
+      "additionalProperties": false,
+      "properties": {
+        "metrics": {
+          "items": {
+            "$ref": "#/$defs/GameplayMetric"
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "title": "Metrics",
+          "type": "array"
+        },
+        "schema": {
+          "const": "halospawns.h1GameplayMetrics.v1",
+          "title": "Schema",
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema",
+        "metrics"
+      ],
+      "title": "GameplayMetrics",
+      "type": "object"
+    },
+    "GameplayPlayer": {
+      "additionalProperties": false,
+      "properties": {
+        "coverage": {
+          "$ref": "#/$defs/GameplayCoverage"
+        },
+        "estimates": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GameplayEstimates"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "evaluated_kills": {
+          "maximum": 8192,
+          "minimum": 0,
+          "title": "Evaluated Kills",
+          "type": "integer"
+        },
+        "examples": {
+          "items": {
+            "$ref": "#/$defs/GameplayExample"
+          },
+          "maxItems": 8192,
+          "title": "Examples",
+          "type": "array"
+        },
+        "observed_count": {
+          "maximum": 8192,
+          "minimum": 0,
+          "title": "Observed Count",
+          "type": "integer"
+        },
+        "slot_index": {
+          "maximum": 15,
+          "minimum": 0,
+          "title": "Slot Index",
+          "type": "integer"
+        },
+        "unknown_kills": {
+          "maximum": 8192,
+          "minimum": 0,
+          "title": "Unknown Kills",
+          "type": "integer"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "maximum": 8192,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "slot_index",
+        "value",
+        "observed_count",
+        "evaluated_kills",
+        "unknown_kills",
+        "coverage",
+        "examples"
+      ],
+      "title": "GameplayPlayer",
+      "type": "object"
+    },
+    "GrenadeDamage": {
+      "additionalProperties": false,
+      "properties": {
+        "damage_tag": {
+          "exclusiveMaximum": 4294967295,
+          "minimum": 0,
+          "title": "Damage Tag",
+          "type": "integer"
+        },
+        "method": {
+          "const": "attached_damage_tag",
+          "title": "Method",
+          "type": "string"
+        },
+        "projectile_tag": {
+          "exclusiveMaximum": 4294967295,
+          "minimum": 0,
+          "title": "Projectile Tag",
+          "type": "integer"
+        },
+        "victim_unit": {
+          "exclusiveMaximum": 4294967295,
+          "minimum": 0,
+          "title": "Victim Unit",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "method",
+        "victim_unit",
+        "damage_tag",
+        "projectile_tag"
+      ],
+      "title": "GrenadeDamage",
+      "type": "object"
+    },
+    "GrenadeDetonation": {
+      "additionalProperties": false,
+      "properties": {
+        "damage_tag": {
+          "exclusiveMaximum": 4294967295,
+          "minimum": 0,
+          "title": "Damage Tag",
+          "type": "integer"
+        },
+        "method": {
+          "const": "projectile_detonation",
+          "title": "Method",
+          "type": "string"
+        },
+        "projectile": {
+          "exclusiveMaximum": 4294967295,
+          "minimum": 0,
+          "title": "Projectile",
+          "type": "integer"
+        },
+        "victim_unit": {
+          "exclusiveMaximum": 4294967295,
+          "minimum": 0,
+          "title": "Victim Unit",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "method",
+        "victim_unit",
+        "damage_tag",
+        "projectile"
+      ],
+      "title": "GrenadeDetonation",
+      "type": "object"
+    },
+    "GrenadeReport": {
+      "additionalProperties": false,
+      "properties": {
+        "account_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Account Sha256",
+          "type": "string"
+        },
+        "attached_shot_index": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 65536,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attached Shot Index"
+        },
+        "blast_index": {
+          "exclusiveMaximum": 65536,
+          "minimum": 0,
+          "title": "Blast Index",
+          "type": "integer"
+        },
+        "damage_tag": {
+          "exclusiveMaximum": 4294967295,
+          "minimum": 0,
+          "title": "Damage Tag",
+          "type": "integer"
+        },
+        "method": {
+          "const": "accepted_grenade_report",
+          "title": "Method",
+          "type": "string"
+        },
+        "shot_index": {
+          "exclusiveMaximum": 65536,
+          "minimum": 0,
+          "title": "Shot Index",
+          "type": "integer"
+        },
+        "victim_unit": {
+          "exclusiveMaximum": 4294967295,
+          "minimum": 0,
+          "title": "Victim Unit",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "method",
+        "victim_unit",
+        "damage_tag",
+        "account_sha256",
+        "shot_index",
+        "blast_index"
+      ],
+      "title": "GrenadeReport",
+      "type": "object"
+    },
     "H1CombatAnalytics": {
       "additionalProperties": false,
       "properties": {
@@ -806,6 +1378,43 @@
       "title": "H1WeaponShots",
       "type": "object"
     },
+    "MeleeTiming": {
+      "additionalProperties": false,
+      "properties": {
+        "cooldown_expiry_source_tick": {
+          "maximum": 433000,
+          "minimum": 0,
+          "title": "Cooldown Expiry Source Tick",
+          "type": "integer"
+        },
+        "first_damage_source_tick": {
+          "exclusiveMaximum": 432000,
+          "minimum": 0,
+          "title": "First Damage Source Tick",
+          "type": "integer"
+        },
+        "grenade_source_tick": {
+          "exclusiveMaximum": 432000,
+          "minimum": 0,
+          "title": "Grenade Source Tick",
+          "type": "integer"
+        },
+        "second_action_source_tick": {
+          "exclusiveMaximum": 432000,
+          "minimum": 0,
+          "title": "Second Action Source Tick",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "first_damage_source_tick",
+        "grenade_source_tick",
+        "second_action_source_tick",
+        "cooldown_expiry_source_tick"
+      ],
+      "title": "MeleeTiming",
+      "type": "object"
+    },
     "NeutralSpawnEvent": {
       "additionalProperties": false,
       "properties": {
@@ -1065,6 +1674,112 @@
         "shots_hit"
       ],
       "title": "PistolPlayer",
+      "type": "object"
+    },
+    "RemoteMeleeTiming": {
+      "additionalProperties": false,
+      "properties": {
+        "epoch": {
+          "maximum": 65535,
+          "minimum": 0,
+          "title": "Epoch",
+          "type": "integer"
+        },
+        "first_damage_source_tick": {
+          "exclusiveMaximum": 432000,
+          "minimum": 0,
+          "title": "First Damage Source Tick",
+          "type": "integer"
+        },
+        "first_report_client_tick": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "title": "First Report Client Tick",
+          "type": "integer"
+        },
+        "first_sequence": {
+          "maximum": 65535,
+          "minimum": 0,
+          "title": "First Sequence",
+          "type": "integer"
+        },
+        "first_verdict_index": {
+          "exclusiveMaximum": 65536,
+          "minimum": 0,
+          "title": "First Verdict Index",
+          "type": "integer"
+        },
+        "host_first_action_source_tick": {
+          "exclusiveMaximum": 432000,
+          "minimum": 0,
+          "title": "Host First Action Source Tick",
+          "type": "integer"
+        },
+        "host_grenade_source_tick": {
+          "exclusiveMaximum": 432000,
+          "minimum": 0,
+          "title": "Host Grenade Source Tick",
+          "type": "integer"
+        },
+        "host_second_action_source_tick": {
+          "exclusiveMaximum": 432000,
+          "minimum": 0,
+          "title": "Host Second Action Source Tick",
+          "type": "integer"
+        },
+        "machine_slot": {
+          "maximum": 15,
+          "minimum": 0,
+          "title": "Machine Slot",
+          "type": "integer"
+        },
+        "method": {
+          "const": "host_accepted_reports_v1",
+          "title": "Method",
+          "type": "string"
+        },
+        "minimum_recovery_ticks": {
+          "exclusiveMinimum": 0,
+          "maximum": 508,
+          "title": "Minimum Recovery Ticks",
+          "type": "integer"
+        },
+        "second_report_client_tick": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "title": "Second Report Client Tick",
+          "type": "integer"
+        },
+        "second_sequence": {
+          "maximum": 65535,
+          "minimum": 0,
+          "title": "Second Sequence",
+          "type": "integer"
+        },
+        "second_verdict_index": {
+          "exclusiveMaximum": 65536,
+          "minimum": 0,
+          "title": "Second Verdict Index",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "method",
+        "first_damage_source_tick",
+        "first_report_client_tick",
+        "second_report_client_tick",
+        "minimum_recovery_ticks",
+        "machine_slot",
+        "epoch",
+        "first_sequence",
+        "second_sequence",
+        "first_verdict_index",
+        "second_verdict_index",
+        "host_first_action_source_tick",
+        "host_grenade_source_tick",
+        "host_second_action_source_tick"
+      ],
+      "title": "RemoteMeleeTiming",
       "type": "object"
     },
     "SniperKill": {
@@ -1616,6 +2331,17 @@
     "combat": {
       "$ref": "#/$defs/H1CombatAnalytics"
     },
+    "gameplay": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GameplayMetrics"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "kill_attribution": {
       "anyOf": [
         {
@@ -1713,6 +2439,6 @@
     "players",
     "combat"
   ],
-  "title": "H1NativeAnalyticsV2",
+  "title": "H1NativeAnalyticsV2WithGameplay",
   "type": "object"
 }

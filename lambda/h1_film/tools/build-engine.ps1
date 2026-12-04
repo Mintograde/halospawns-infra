@@ -20,11 +20,13 @@ param(
     [switch]$SniperDamageGraph,
     [switch]$VerifiedPovRecovery,
     [switch]$KillFeedAwards,
+    [switch]$StuckGrenades,
     [int]$Jobs = 12,
     [string]$Volume = 'halospawns-h1-engine-builds'
 )
 $ErrorActionPreference = 'Stop'
 if ($KillFeedAwards -and ($Port -ne 'beta9' -or -not $Gameplay)) { throw 'Native kill awards require Beta 9 gameplay export.' }
+if ($StuckGrenades -and ($Port -eq 'beta9' -or -not $Combat -or -not ($SniperEvidence -or $SniperDamageGraph))) { throw 'Reconstructed sticks require pre-Beta 9 combat and lethal body evidence.' }
 if ($VerifiedPovRecovery -and (-not $ClientView -or $Port -notin @('beta6','beta7','beta8','beta9'))) { throw 'Verified POV recovery requires an embedded-client engine.' }
 if ($RemoteMelee -and -not $Melee) { throw 'Remote melee requires melee evidence.' }
 if ($SpawnEvents -and -not $Combat) { throw 'Spawn events require observational export.' }
@@ -64,6 +66,7 @@ if ($SniperEvidence) { $variant += '-sniper-evidence-v2' }
 if ($SniperDamageGraph) { $variant += '-sniper-damage-graph-v1' }
 if ($VerifiedPovRecovery) { $variant += '-verified-pov-recovery-v1' }
 if ($KillFeedAwards) { $variant += '-kill-feed-awards-v1' }
+if ($StuckGrenades) { $variant += '-stuck-grenades-v1' }
 if ($variant.Length -gt 240) {
     $variant = 'features-' + [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
         [Text.Encoding]::UTF8.GetBytes($variant))).ToLowerInvariant()
@@ -102,6 +105,7 @@ if ($SniperEvidence) { $gameplayArguments += '-DH1_SNIPER_KILLS=ON','-DH1_SNIPER
 if ($SniperDamageGraph) { $gameplayArguments += '-DH1_SNIPER_KILLS=ON','-DH1_SNIPER_EVIDENCE=ON','-DH1_SNIPER_DAMAGE_GRAPH=ON' }
 if ($VerifiedPovRecovery) { $gameplayArguments += '-DH1_VERIFIED_POV_RECOVERY=ON' }
 if ($KillFeedAwards) { $gameplayArguments += '-DH1_KILL_FEED_AWARDS=ON' }
+if ($StuckGrenades) { $gameplayArguments += '-DH1_STUCK_GRENADE_KILLS=ON' }
 & docker run @mounts $image emcmake cmake -S "/worker/engines/$Port/wasm" -B $cacheBuild -G 'Unix Makefiles' "-DH1_SOURCE=$sourceStage" "-DH1_COMBAT_EXPORT=$combatFlag" @networkReplayArguments @damageArguments @finiteArguments @rosterArguments @clientViewArguments @gameplayArguments @revisionArguments
 if ($LASTEXITCODE) { throw "WASM configure failed: $LASTEXITCODE" }
 $log = Join-Path $buildPath ('build-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')

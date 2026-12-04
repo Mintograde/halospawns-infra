@@ -1,5 +1,5 @@
 {
-  "$comment": "Generated from API schemas/h1film_gameplay.py SHA256 a8c0898b5388fd2d4c017e576adccf74e6f4b0f65b169088a3f8c4fbbc97dc0c",
+  "$comment": "Generated from API schemas/h1film_gameplay.py SHA256 719b986df2bc49da90bf249e9714e39af3eab742c6f4ac3526702751231b3d8e",
   "$defs": {
     "ClientMeleeTiming": {
       "additionalProperties": false,
@@ -136,6 +136,7 @@
               "enum": [
                 "missing_shot_evidence",
                 "missing_melee_evidence",
+                "missing_grenade_evidence",
                 "partial_recording"
               ],
               "type": "string"
@@ -207,6 +208,24 @@
           "minimum": 0,
           "title": "End Source Tick",
           "type": "integer"
+        },
+        "grenade_evidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GrenadeDamage"
+            },
+            {
+              "$ref": "#/$defs/GrenadeDetonation"
+            },
+            {
+              "$ref": "#/$defs/GrenadeReport"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Grenade Evidence"
         },
         "kill_event_index": {
           "maximum": 8192,
@@ -417,6 +436,141 @@
         "examples"
       ],
       "title": "GameplayPlayer",
+      "type": "object"
+    },
+    "GrenadeDamage": {
+      "additionalProperties": false,
+      "properties": {
+        "damage_tag": {
+          "exclusiveMaximum": 4294967295,
+          "minimum": 0,
+          "title": "Damage Tag",
+          "type": "integer"
+        },
+        "method": {
+          "const": "attached_damage_tag",
+          "title": "Method",
+          "type": "string"
+        },
+        "projectile_tag": {
+          "exclusiveMaximum": 4294967295,
+          "minimum": 0,
+          "title": "Projectile Tag",
+          "type": "integer"
+        },
+        "victim_unit": {
+          "exclusiveMaximum": 4294967295,
+          "minimum": 0,
+          "title": "Victim Unit",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "method",
+        "victim_unit",
+        "damage_tag",
+        "projectile_tag"
+      ],
+      "title": "GrenadeDamage",
+      "type": "object"
+    },
+    "GrenadeDetonation": {
+      "additionalProperties": false,
+      "properties": {
+        "damage_tag": {
+          "exclusiveMaximum": 4294967295,
+          "minimum": 0,
+          "title": "Damage Tag",
+          "type": "integer"
+        },
+        "method": {
+          "const": "projectile_detonation",
+          "title": "Method",
+          "type": "string"
+        },
+        "projectile": {
+          "exclusiveMaximum": 4294967295,
+          "minimum": 0,
+          "title": "Projectile",
+          "type": "integer"
+        },
+        "victim_unit": {
+          "exclusiveMaximum": 4294967295,
+          "minimum": 0,
+          "title": "Victim Unit",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "method",
+        "victim_unit",
+        "damage_tag",
+        "projectile"
+      ],
+      "title": "GrenadeDetonation",
+      "type": "object"
+    },
+    "GrenadeReport": {
+      "additionalProperties": false,
+      "properties": {
+        "account_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Account Sha256",
+          "type": "string"
+        },
+        "attached_shot_index": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 65536,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Attached Shot Index"
+        },
+        "blast_index": {
+          "exclusiveMaximum": 65536,
+          "minimum": 0,
+          "title": "Blast Index",
+          "type": "integer"
+        },
+        "damage_tag": {
+          "exclusiveMaximum": 4294967295,
+          "minimum": 0,
+          "title": "Damage Tag",
+          "type": "integer"
+        },
+        "method": {
+          "const": "accepted_grenade_report",
+          "title": "Method",
+          "type": "string"
+        },
+        "shot_index": {
+          "exclusiveMaximum": 65536,
+          "minimum": 0,
+          "title": "Shot Index",
+          "type": "integer"
+        },
+        "victim_unit": {
+          "exclusiveMaximum": 4294967295,
+          "minimum": 0,
+          "title": "Victim Unit",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "method",
+        "victim_unit",
+        "damage_tag",
+        "account_sha256",
+        "shot_index",
+        "blast_index"
+      ],
+      "title": "GrenadeReport",
       "type": "object"
     },
     "H1CombatAnalytics": {

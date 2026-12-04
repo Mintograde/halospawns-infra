@@ -123,12 +123,14 @@ def validate_native_product(product: dict, *, encoding: dict, report: dict) -> N
             raise ValueError("Analytics revisions 4/5 require native schemas v2/v3")
         validate_combat_product(product["combat"], encoding=encoding, report=report,
                                 attribution=product.get("kill_attribution"))
-        if encoding.get("analytics_revision") == 5:
+        reconstructed = report.get("exporter_revision") == 60 and not native_awards
+        if encoding.get("analytics_revision") == 5 or reconstructed:
             validate_gameplay(product["gameplay"], product["combat"], slots,
                               report["envelope"]["ticks"] if end is None else end + 1,
                               definition_version=3 if native_awards else 2 if report.get("exporter_revision", 0) >= 24 else 1,
                               native_awards=native_awards,
-                              melee_required=report.get("exporter_revision", 0) >= 29,
+                              reconstructed_sticks=reconstructed, sticks_only=encoding["analytics_revision"] == 4,
+                              melee_required=encoding["analytics_revision"] == 5 and report.get("exporter_revision", 0) >= 29,
                               double_melee_definition=2 if report.get("exporter_revision", 0) >= 36 else 1,
                               client_melee_allowed=report.get("exporter_revision", 0) >= 39)
     elif product.get("schema") != "halospawns.h1NativeAnalytics.v1":

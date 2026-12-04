@@ -50,6 +50,20 @@ if(H1_PLAYER_CAMO_AMOUNT)
     endif()
 endif()
 
+option(H1_STUCK_GRENADE_KILLS "Observe the attached grenade that dealt a fatal blow" OFF)
+if(H1_STUCK_GRENADE_KILLS)
+    if(NOT H1_COMBAT_EXPORT OR NOT H1_SNIPER_EVIDENCE)
+        message(FATAL_ERROR "Stuck grenade kills require combat and lethal body observations")
+    endif()
+    if(TARGET blampc)
+        set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/export.c" TARGET_DIRECTORY blampc
+            APPEND PROPERTY COMPILE_DEFINITIONS H1_STUCK_GRENADE_KILLS=1)
+    else()
+        set_property(SOURCE "${CMAKE_CURRENT_LIST_DIR}/export.c"
+            APPEND PROPERTY COMPILE_DEFINITIONS H1_STUCK_GRENADE_KILLS=1)
+    endif()
+endif()
+
 option(H1_KILL_FEED_AWARDS "Observe native PGCR three-shots and death weapon codes" OFF)
 if(H1_KILL_FEED_AWARDS)
     if(NOT H1_GAMEPLAY_EXPORT OR NOT H1_COMBAT_EXPORT)
@@ -104,6 +118,11 @@ function(hs_combat_patch source input output)
     if(stem STREQUAL "weapon_trigger_fire")
         set(anchor "if ( did_fire )\n    {")
         set(replacement "${anchor}\n        hs_combat_discharge(weapon_index, owner_unit_index);")
+    elseif(stem STREQUAL "projectile_detonate" AND H1_STUCK_GRENADE_KILLS)
+        # Grouping can detach a projectile. Observe the actual parent just before
+        # the blast and attached damage run, as the Beta 9 kill feed does.
+        set(anchor "object_get_origin(projectile_index, marker_points);")
+        set(replacement "hs_stuck_detonation(projectile_index);\n    ${anchor}")
     elseif(stem STREQUAL "object_cause_damage")
         set(anchor "vitality_removed = vitality_shield_taken + vitality_body_taken;")
         set(replacement "${anchor}\n            hs_combat_applied(damage_data, current_object_index, should_do_actual_damage,\n                vitality_shield_before, vitality_shield_after, vitality_shield_maximum,\n                vitality_body_before, vitality_body_after, vitality_body_maximum, body_part);")

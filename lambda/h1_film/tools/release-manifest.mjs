@@ -22,11 +22,15 @@ export function createReleaseManifest(registry, releaseId, imageDigest) {
         assert.equal(requirements.beta9,'halospawns.h1Beta9.v1');
         assert.ok([56,57,58,59].includes(recipe.exporter_revision));
       }
-      if (recipe.exporter_revision >= 57) {
+      if (recipe.exporter_revision === 60) {
+        assert.notEqual(profile.port, 'beta9');
+        assert.equal(requirements.reconstructed_sticks, 'halospawns.h1StuckGrenades.v1');
+      } else if (recipe.exporter_revision >= 57) {
         assert.equal(profile.port, 'beta9');
         assert.equal(requirements.native_kill_awards, 'halospawns.h1NativeKillAwards.v1');
       }
-      assert.equal(recipe.viewer_revision>=15,recipe.exporter_revision>=50,'Capped client network recipe differs');
+      assert.equal(recipe.viewer_revision>=15,recipe.exporter_revision>=50 &&
+        ['beta6','beta7','beta8','beta9'].includes(profile.port),'Capped client network recipe differs');
       if (recipe.viewer_revision>=15) {
         assert.ok(['beta6','beta7','beta8', 'beta9'].includes(profile.port));
         assert.equal(requirements.capped_client_network,'halospawns.h1MatchReplay.v10');
@@ -70,7 +74,8 @@ export function createReleaseManifest(registry, releaseId, imageDigest) {
         assert.equal(requirements.network_host_bots,'halospawns.h1NetworkHostBots.v1');
       }
       if(recipe.viewer_revision<14)assert.equal(profile.port==='beta8',recipe.viewer_revision===13);
-      if(profile.port==='beta8') assert.ok(recipe.exporter_revision >= 35 && recipe.exporter_revision <= 55 && recipe.exporter_revision !== 41);
+      if(profile.port==='beta8') assert.ok(recipe.exporter_revision === 60 ||
+        (recipe.exporter_revision >= 35 && recipe.exporter_revision <= 55 && recipe.exporter_revision !== 41));
       if(recipe.viewer_revision<14)assert.equal(profile.port==='beta7',[11,12].includes(recipe.viewer_revision));
       if(profile.port==='beta7')assert.equal(recipe.exporter_revision>=33,[12,14,15,16].includes(recipe.viewer_revision));
       if(recipe.viewer_revision===12)assert.equal(requirements.large_match_replay,'halospawns.h1MatchReplay.v7');
