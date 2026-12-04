@@ -81,8 +81,8 @@ export async function originalUnzoomedShots(file, track, hits, shots, anchors, i
       data.readFloatLE(80), data.readFloatLE(84));
     if (receipts.get(key)?.has(frame)) append(resets, body, frame);
   }
-  await inspect(file, {allowClientView:true, textClientSettingsRate:e.text_settings_options_bytes === 13368 ? e.tick_rate : undefined,
-    allowMissingTextSettingsId:e.text_settings_options_bytes === 13368 && e.match_id === '0000000000000000',
+  await inspect(file, {allowClientView:true, textClientSettingsRate:e.text_settings_options_bytes !== undefined ? e.tick_rate : undefined,
+    allowMissingTextSettingsId:e.text_settings_options_bytes !== undefined && e.match_id === '0000000000000000',
     observeTickBlock, observeRecord});
   if (!layoutOk) return results;
   for (const shot of shots) {

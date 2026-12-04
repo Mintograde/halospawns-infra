@@ -20,6 +20,7 @@ import {ClientDesync,completedClientDesync,canVerifyRejectedClient,clientDesyncE
 import {ClientRosterMismatch,completedClientRosterMismatch} from './client-roster.mjs';
 import {inspectMatchFilm,matchFilmPolicy} from './match-film.mjs';
 import {buildGameplayMetrics} from './gameplay-source.mjs';
+import {applySniperFeed} from './kill-feed.mjs';
 import {buildSpawnMetrics} from './spawn-metrics.mjs';
 import {compatibleClientBuild, EMPTY_CLIENT_BUILD_EXPORTER, clientTextSettingsRate} from './client-build.mjs';
 import {OPENING_GRENADES_EXPORTER, OpeningInventoryDesync, recordedOpening, verifyOpening} from './opening-grenades.mjs';
@@ -71,6 +72,7 @@ async function convertAttempt(options, opening) {
       'Client view is a viewer-only track; authoritative analytics are host-owned');
   }
   const envelopeOptions={allowClientView:Boolean(values['client-view']),
+    exporterRevision:Number(values['exporter-revision']),
     allowMissingTextSettingsId:Boolean(values.verifiedClientHost?.match_check),
     textClientSettingsRate:values['embedded-match'] === true
       ? clientTextSettingsRate(Number(values['exporter-revision']), values.verifiedClientHost?.tick_rate) : undefined,
@@ -371,13 +373,15 @@ async function convertAttempt(options, opening) {
     const encodingPath = join(stage,'candidate','encoding.json');
     const encoding = analyticsRevision === 5 || values.analytics || values['trusted-local']
       ? JSON.parse(await readFile(encodingPath,'utf8')) : null;
+    let feedWeapons;
     if (analyticsRevision === 5) {
       const gameplayStarted = performance.now();
       assert.ok(['beta5','beta6','beta7','beta8', 'beta9'].includes(profile.port) && profile.exporter_revision >= 19,
         'Gameplay metrics require a registered gameplay exporter');
-      encoding.native_analytics.gameplay = await buildGameplayMetrics({film:values.film,
+      ({gameplay:encoding.native_analytics.gameplay, feedWeapons} = await buildGameplayMetrics({film:values.film,
         evidence:join(stage,'candidate','gameplay.ndjson'),encoding,includeEstimates:profile.exporter_revision>=21,
-        definitionVersion:profile.exporter_revision>=24?2:1,exporterRevision:profile.exporter_revision});
+        nativeAwards:profile.port === 'beta9' && profile.exporter_revision >= 57,
+        definitionVersion:profile.exporter_revision>=24?2:1,exporterRevision:profile.exporter_revision}));
       encoding.native_analytics.schema = 'halospawns.h1NativeAnalytics.v3';
       report.timing.gameplay_seconds = (performance.now() - gameplayStarted) / 1000;
     }
@@ -475,6 +479,8 @@ async function convertAttempt(options, opening) {
         stage,values,report,convertFilm,started+timeout) : [];
       encoding.native_analytics.sniper = await buildSniperKills(stage, values.film, encoding,
         Boolean(report.match_tracks), profile.exporter_revision,supplements);
+      if (feedWeapons) encoding.native_analytics.sniper = applySniperFeed(
+        encoding.native_analytics.sniper, encoding.native_analytics.combat, feedWeapons);
     }
     if (analyticsRevision === 5 || (values.analytics && profile.exporter_revision >= 32))
       await save(encodingPath,encoding);

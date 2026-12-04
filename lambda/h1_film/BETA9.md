@@ -4,9 +4,10 @@ The engine profile `h1-performance-beta9-p9871-wasm-v1` pins tag `beta-9` at
 `79ed3f400cad7c0f19dacac77b3d1f67511aecbf`. Its source fingerprint over
 13,032 files is `1aa3234dc08bbe7f5d6ac875f1e7203f7e9178d7f428e6acf21819c3330d8fa4`.
 Host and embedded-client recordings use film format 3, protocol 9871, and the
-recorded 30 or 120 Hz clock. Exporter 56 produces analytics revision 5 and
-viewer revision 16. The worker inventory includes eight profiles and 142
-exporters, including all 141 previously supported exporters.
+recorded 30 or 120 Hz clock. The initial Beta 9 exporter, 56, introduced
+analytics revision 5 and viewer revision 16. Exporter 58 retains both
+revisions, adds native kill awards and verifies more embedded client
+recordings. Its worker inventory contains eight profiles and 144 exporters.
 
 ## Simulation and playback
 
@@ -123,3 +124,99 @@ and the viewer suite passed 2,089 with one skipped.
 Keep both migrations, the compatible API and frontend readers, the engine and
 map approvals, and all prior recipes and stored generations when rolling back
 new default dispatch.
+
+## Native kill awards
+
+Starting with Beta 9 exporter 57, the host world observes the game's own
+postgame carnage report (PGCR) counter across each credited kill. Its increment
+fills the existing `pistol_three_shot_kills` field with definition 3. The victim,
+credited killer and source tick tie each award to its replay event. Complete
+games report exact values, including zero, in scoreboards, player statistics
+and records. Earlier records keep their original definitions and estimates.
+A partial recording retains the observed count and its coverage.
+
+Both the game's displayed PGCR three-shots and the new statistic count three
+consecutive pistol hits by the credited killer from a full shield, without an
+intervening miss. The game decides whether the fatal shot qualified.
+
+The exporter also reads the death-weapon value computed for each native kill
+feed event. Assassination (`-257`) supplies `backwhack_kills` definition 2.
+Lethal stick (`-258`) supplies the new `stuck_grenade_kills` definition 1.
+A marked stock sniper kill supplies a noscope verdict. The sniper and pistol
+share the same marker bit, so the weapon tag is part of that check. Unmarked
+sniper kills still use the existing shot-time zoom evidence. A separate feed
+icon for a perfect pistol kill can coexist with the PGCR measurement without
+creating an extra three-shot. Self-kills, team kills and ordinary plasma splash
+kills receive no enemy-kill award. The worker exports award evidence in its
+analytics sidecar and keeps the replay projection unchanged.
+
+## Replay compatibility investigation
+
+| Recording condition | Beta 9 handling and evidence |
+| --- | --- |
+| An embedded client has a blank build label, with a regular or text-backed options block | Exporter 57 permits the verified host's exact source and protocol at the client's recorded 30 or 120 Hz. The supported options sizes are 13,620 and 13,624 bytes, or 13,628 with a 468-byte variant and both recorded texts. The pinned engine must load both texts for the last layout. Generated recordings exercise both clock rates. |
+| The embedded client also has a zero match ID | The engine must independently match inputs and network messages for that indexed client and recorder. Map, roster, local mask and rate still have to match. The recovered view runs on its own clock and must pass all recorded RNG and world checks. The original blank label and ID are retained. |
+| The recorder repeats a remote join at frame zero | The existing native join handler already checks the live datum, team, name, quit state and zero respawn timer. Exporter 58 applies the corresponding check before enforcing the sixteen-player ceiling. A generated full-roster client with two repeats verified 2,042 frames and 18 hashes. Changing the join identity fails the check. Local joins, later joins and replacements after a quit or team change follow ordinary roster accounting. |
+| An embedded network stream reaches its recorder cap, ends before the host, or fails verification | A capped track keeps the recorder's flag and failure evidence. Its verified host and other verified views remain available. A short complete client uses its own end tick. A capped sixteen-player example and the separate shorter Beta 5 client are in the release corpus. |
+| A match stores shared network messages or a client needs a verified replay correction | The shared match reader calls the pinned game's restorer for RNET and checks the restored part's recorded checksum when present. The embedded-view retry uses evidence from the original perspectives to propose a correction and requires the client's own recorded checks on replay. A client whose inputs still diverge retains its failure. These paths were reviewed in source. |
+| A recorder omits map size or truncates the initial header roster to eight slots | The approved map's immutable bytes and the simulated world still establish the map. Format 3 already carries up to sixteen players in its RSTR section. Full-roster Beta 9 host and client recordings exercise that path. |
+| Opening equipment or FFA assignments differ from later spawns | The native port reads the recorded opening FFA assignments. The evidence-based grenade retry binds every starting inventory to its salted unit and slot, requires agreement from at least two independent embedded views and verifies the whole host again. The recorded clock, source and embedded text-settings checks now use the Beta 9 layout. These rules were audited in source. |
+| Damaged compressed frames, incorrect settings or a conflicting source identity | The November Prisoner repair identified four particular flipped bits and a single player's autoaim value using that match's known originals. Its file hashes and corrected bytes are specific to that recording. A generated Beta 9 game recorded with a mismatched starting grenade loadout failed at tick 55. Recording the intended loadout in its gametype verified the full stream. Other malformed sections, conflicting nonzero IDs and world mismatches retain explicit failures. [Prisoner repair](tools/repairs/prisoner_8a25bf63.py) |
+
+The format-2 Beta 5 roster reconstruction and the alternate Beta 6
+source-commit exception remain scoped to their original recordings. Each new
+protocol needs its own source and layout review before it can inherit a
+blank-label exception.
+
+## Native award release verification
+
+The pinned native and WASM engines produced identical complete streams for
+seven generated worlds spanning 12,765 ticks and 109 recorded hash checks.
+The Downrush game with pistol and plasma-grenade starts recorded 11 PGCR
+three-shots, one assassination and one lethal stick. A Dread game recorded
+24 sniper noscopes and one three-shot. The released worker reproduced all
+four totals. The initial Beta 9 King and local-eight replay payloads are
+byte-identical across exporters 56 and 58. The match manifest records the new
+WASM hash. Eight earlier-engine fixtures retained their complete viewer bytes
+and native analytics.
+
+The dev release archive covers 20 packaged cases, including blank labels,
+text options, missing IDs, the sixteen-player repeat join and a capped client.
+The worker's initial, full-reparse and viewer-rebuild callbacks passed the
+deployed API for every case. The separate Beta 5 client completion also passed.
+All 331 worker JavaScript tests and 134 packaged Python tests passed. The
+API workflow ran 2,918 unit tests and 68 integration tests. The frontend
+workflow tested both the site and viewer and deployed the dev bundle.
+[API workflow](https://github.com/Mintograde/halospawns-api/actions/runs/47274921055)
+and [frontend workflow](https://github.com/Mintograde/halospawns-svelte/actions/runs/47274124013).
+
+Dev worker and default `20261204-r2` activated at policy 56 with API 378
+(`ef0db03`) and world Lambda 10. Image digest
+`sha256:667af0a951c228519127da659211ff79fab99ee76de1c359b6866735c9103340`
+passed the deployed inventory check. Exporter 57's candidate `20261204-r1`
+was published before the full-roster preflight correction. Exporter 58 in
+r2 is the default. All earlier recipes remain available.
+
+| Normal authenticated dev upload | Live result |
+| --- | --- |
+| [Downrush](https://dev.halospawns.com/games/8f14df38-fa6e-455f-b501-a09809d77260) | 11 exact three-shots, one backwhack and one stick. The SQL used for careers and single-match records returns the same counts as the scoreboard. |
+| [Dread](https://dev.halospawns.com/games/646f7fe2-3d32-4e75-a6f3-3940a152fc9c) | 24 kill-feed noscopes and one exact three-shot. |
+| [30 Hz embedded client](https://dev.halospawns.com/viewer/replay/988a21c2-c93b-45da-8128-94dd04451e8b) | A blank label, missing ID and text settings. The host and client each verified 452 frames and all four hash samples. |
+
+All three generated recordings went through presign, S3 intake and dev
+conversion. Their public API statistics match the packaged results and their
+CDN downloads match the stored SHA-256. The games are selectable as multi-team
+and the default leaderboard stayed unchanged. The Beta 8 and Beta 9 map sets
+still match at 92 maps and the settings service exposes seven Beta 9 presets.
+Desktop and mobile Chrome switched from host to the recovered client and
+back while paused at tick 180, then played forward. Both views exposed all
+452 recorded frames. All three uploads selected exporter 58 automatically
+and recorded zero hash mismatches.
+The 2,963 earlier selected dev replays retain their original artifact IDs,
+viewer hashes and native analytics hashes. All six final infrastructure plans
+are empty. The worker queue and dead-letter queue drained.
+
+Frontend `b06a579` uses the recorded tick rate for the combat event list's
+two-second lead-in. The 30 Hz Downrush stick at tick 2,469 opens at 2,409.
+The site's game-detail links and the viewer event list use the same interval
+at both 30 and 120 Hz. [Dev frontend deployment](https://github.com/Mintograde/halospawns-svelte/actions/runs/47277923980)

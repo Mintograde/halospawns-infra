@@ -6,6 +6,29 @@ import {profileById,BUILD_MATCHING,selectProfile,resolveMap} from '../runtime/pr
 const profile=profileById('h1-performance-beta6-p9839-wasm-v1'),rule=BUILD_MATCHING[profile.id];
 const envelope={format:3,protocol_revision:9839,tick_rate:120,recording_kind:'client-view',build:'2026-11-08 - ec92e0bb'};
 
+test('Beta 9 blank clients bind rate, text layout, map, source and missing ID to their verified host', () => {
+  const p = profileById('h1-performance-beta9-p9871-wasm-v1');
+  for (const tick_rate of [30,120]) {
+    const host = {format:3,protocol_revision:9871,tick_rate,map:'dread',match_id:'0123456789abcdef'};
+    const report = {engine_profile:p.id,exporter_revision:57,provenance:{engine_source:p.source},simulation:{hash_checks:18}};
+    const client = {...host, recording_kind:'client-view', build:'', recorded_own_player:15,
+      recorded_local_player_mask:1<<15,hash_samples:18,text_settings_options_bytes:13628};
+    const bound = hostForEmptyClientBuild(report,host,15);
+    const playback = {embeddedClient:true,exporterRevision:57,verifiedClientHost:bound};
+    assert.equal(selectProfile(client,undefined,undefined,playback).id,p.id);
+    assert.equal(hostForEmptyClientBuild({...report,exporter_revision:56},host,15),undefined);
+    for (const change of [{text_settings_options_bytes:13368},{match_id:'0000000000000000'}, {map:'wizard'},
+      {build:'other'}, {hash_samples:0}, {recorded_local_player_mask:1}])
+      assert.throws(()=>selectProfile({...client,...change},undefined,undefined,playback));
+    const missing = {...client,match_id:'0000000000000000'};
+    const check = {player:15,inputs:50,messages:9};
+    assert.equal(selectProfile(missing,undefined,undefined,{...playback,
+      verifiedClientHost:{...bound,match_check:check}}).id,p.id);
+    assert.throws(()=>selectProfile(missing,undefined,undefined,{...playback,
+      verifiedClientHost:{...bound,match_check:{...check,messages:0}}}));
+  }
+});
+
 test('an unlabeled 120 Hz Beta 8 client requires its verified host and the new recipe', () => {
   const beta8=profileById('h1-performance-beta8-p9848-wasm-v1');
   const host={format:3,protocol_revision:9848,tick_rate:120,map:'dread',match_id:'0123456789abcdef'};

@@ -3,27 +3,28 @@ import test from 'node:test';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {readEnvelope,verifyPlayback} from '../runtime/adapters/beta8-v3-120.mjs';
+import {readEnvelope,readPerformanceEnvelope,verifyPlayback} from '../runtime/adapters/beta8-v3-120.mjs';
 import {clientTextSettingsRate} from '../runtime/client-build.mjs';
 import {fnv1a} from '../runtime/format3-codec.mjs';
 
 // Minimal envelope fixtures exercise the real section/roster/network reader.
 // The opaque tick payload is only for inspection, not simulation.
-function fixture({network=true,client=false,bots=0,players=3,records=[],settings,startBots,textOptions=false}={}) {
+function fixture({network=true,client=false,bots=0,players=3,records=[],settings,startBots,textOptions=false,protocol=9848}={}) {
   const head=Buffer.alloc(504),parts=[head];let length=head.length;
   const u=(at,value)=>head.writeUInt32LE(value,at);
-  for(const [at,value] of [[0,0x314d4c46],[4,3],[8,9848],[12,120],[20,32],[24,4],
+  for(const [at,value] of [[0,0x314d4c46],[4,3],[8,protocol],[12,120],[20,32],[24,protocol===9871?8:4],
     [28,network?10+(client?64:0):0],[44,2],[52,120],[56,1],[60,1],[64,504],
     [100,network?1:players],[124,network?players:0],[488,1]])u(at,value);
   head.write('dread',128);head.write('FFA 50',256);head.write('Linux server',384);
   const append=(bytes,offset,size)=>{u(offset,length);if(size!==undefined)u(size,bytes.length);parts.push(bytes);length+=bytes.length;};
-  const options=Buffer.alloc(textOptions?13368:bots?13364:13360);
-  if(bots)options.writeUInt32LE(bots,13360);
+  const optionsBase=protocol===9871?13620:13360;
+  const options=Buffer.alloc(optionsBase+(textOptions?8:bots?4:0));
+  if(bots)options.writeUInt32LE(bots,optionsBase);
   append(options,72,16);
   append(Buffer.from(settings??`[tuning]\nbots=${bots}\nbot_skill=2\nbot_teams=auto\n`),76,80);
   if (textOptions) {
     head.fill(0,384,448);
-    append(Buffer.alloc(440),84,88);
+    append(Buffer.alloc(protocol===9871?468:440),84,88);
     append(Buffer.from('[game]\nname=FFA 50\n'),92,96);
   }
   if(network) {
@@ -58,6 +59,27 @@ async function inspect(bytes,check) {
   finally {await rm(dir,{recursive:true,force:true});}
 }
 const read=bytes=>inspect(bytes,path=>readEnvelope(path,{allowClientView:true}));
+
+test('a full Beta 9 client roster accepts repeated opening joins only for the same seated remote identity', async () => {
+  const bytes=fixture({protocol:9871,client:true,players:16,records:[[0,64,4],[0,7,36],[0,7,36]]});
+  bytes.writeUInt32LE(1,476);
+  const slot=15, roster=bytes.readUInt32LE(456)+16+slot*28;
+  bytes.write('Remote',roster+4,'utf16le');
+  const first=bytes.readUInt32LE(448)+56+12+8, second=first+44;
+  for (const offset of [first,second]) {
+    bytes.writeUInt32LE((0xec70+slot)*65536+slot,offset);
+    bytes.writeInt32LE(slot,offset+4);
+    bytes.write('Remote',offset+12,'utf16le');
+  }
+  const check=(film,exporterRevision)=>inspect(film,path=>readPerformanceEnvelope(path,9871,{allowClientView:true,exporterRevision}));
+  await assert.rejects(check(bytes,57),/roster exceeds/);
+  assert.equal((await check(bytes,58)).network.records,3);
+  for (const [offset,value] of [[second+2,1],[second+4,1],[second+8,1],[second+12,65],[476+1,128]]) {
+    const different=Buffer.from(bytes);
+    different[offset]=value;
+    await assert.rejects(check(different,58),/roster exceeds/);
+  }
+});
 
 test('alternate client options require the reviewed recipe for the recorded rate', async () => {
   const bytes = fixture({client:true,textOptions:true});

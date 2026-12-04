@@ -378,6 +378,9 @@ void hs_combat_death(int kind, int killer, int victim)
 {
     hs_death *death;
     int slot = hs_slot(victim);
+#ifdef H1_KILL_FEED_AWARDS
+    hs_feed_event = NULL;
+#endif
     blampc_film_note_death(kind, killer, victim);
     if (!hs_active() || !hs_scoring_death || slot < 0) return;
     if (hs_death_count == 64) { hs_coverage[2] = 2; return; }
@@ -435,12 +438,20 @@ void hs_combat_death(int kind, int killer, int victim)
 void game_statistics_record_kill(int object, int player, int owner, short team)
 {
     int previous = hs_scoring_death;
+#ifdef H1_KILL_FEED_AWARDS
+    int previous_killer = hs_three_killer, previous_victim = hs_three_victim;
+    hs_three_killer = hs_three_victim = -1;
+#endif
 #ifdef H1_SNIPER_EVIDENCE
     int previous_body = hs_sniper_scored_body;
     hs_sniper_scored_body = object;
 #endif
     hs_scoring_death = 1;
     hs_original_game_statistics_record_kill(object, player, owner, team);
+#ifdef H1_KILL_FEED_AWARDS
+    hs_three_killer = previous_killer;
+    hs_three_victim = previous_victim;
+#endif
 #ifdef H1_SNIPER_EVIDENCE
     hs_sniper_scored_body = previous_body;
 #endif
@@ -450,7 +461,15 @@ void game_statistics_record_kill(int object, int player, int owner, short team)
 void hs_combat_kill(int killer, int victim, int spree)
 {
     int slot = hs_slot(killer);
+#ifdef H1_KILL_FEED_AWARDS
+    int before = blampc_pgcr_stats_three_shot_kills(killer);
+#endif
     blampc_pgcr_stats_note_kill(killer, victim, spree);
+#ifdef H1_KILL_FEED_AWARDS
+    int delta = blampc_pgcr_stats_three_shot_kills(killer) - before;
+    if (delta < 0 || delta > 1) hs_fail("unexpected PGCR three-shot increment");
+    if (delta) { hs_three_killer = slot; hs_three_victim = hs_slot(victim); }
+#endif
     if (hs_active() && slot >= 0 && spree > hs_awards[slot][0]) hs_awards[slot][0] = spree;
 }
 

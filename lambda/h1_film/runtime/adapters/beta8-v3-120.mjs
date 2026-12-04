@@ -49,6 +49,19 @@ async function readBlock(file, offset, length) {
 const CLIENT_FIXED_SIZES = new Map([[64,4],[65,132],[66,4],[67,68],[68,44],[69,64],[70,112],[71,16],[73,64],[80,0],[81,0],[82,0],[83,16]]);
 const CLIENT_BATCH_STRIDES = new Map([[74,8],[75,11],[76,5],[77,3],[78,5]]);
 
+// data_delete_all("players") seeds the initial datum identifier from "pl".
+// datum_new increments it for each seat. The simulator separately checks the
+// live datum, quit flag, team and UTF-16 name before applying the join reset.
+function repeatsInitialSeat(join, roster, locals) {
+  if (!roster) return false;
+  const handle = join.readUInt32LE(0), slot = handle & 65535;
+  if (slot >= roster.readUInt32LE(4) || (locals & (1 << slot)) || (handle >>> 16) !== 0xec70 + slot)
+    return false;
+  const row = 16 + 28 * slot;
+  return join.readInt32LE(8) === 0 && join.readInt32LE(4) === roster[row]
+    && join.readUInt16LE(12) !== 0 && join.subarray(12,36).equals(roster.subarray(row+4,row+28));
+}
+
 async function inspectNetwork(file, offset, size, firstTick, ticks, players, localPlayers, recoveryContext, clientView = false, observeRecord) {
   assert.ok(size >= 32 && size <= 96 * 1024 * 1024 + 32, 'Invalid FNET size');
   const header = await readBlock(file, offset, 32);
@@ -60,6 +73,7 @@ async function inspectNetwork(file, offset, size, firstTick, ticks, players, loc
   assert.ok(words[6] <= Math.floor(words[7] / 24), 'Invalid FNET block count');
   let cursor = 32, count = 0, rawBytes = 0, previous = -1, applications = 0;
   const joined = new Set();
+  const changedOpeningSlots = new Set();
   const owners = new Map();
   const clocks = [];
   let rosterChanged = false;
@@ -124,13 +138,20 @@ async function inspectNetwork(file, offset, size, firstTick, ticks, players, loc
         observedRemoteMask |= mask;
       }
       if (tick === 0 && (type === 4 || type === 7)) initialRosterChanged = true;
+      if (tick === 0 && (type === 4 || type === 6)) changedOpeningSlots.add(raw.readUInt16LE(position+8));
       if (type === 6 || type === 7) rosterChanged = true;
       if (type === 2 && tick < firstTick + ticks) observeDamageOwner(owners, raw.subarray(position+8,position+8+length),tick);
       if (type === 7) {
         const handle = raw.readUInt32LE(position + 8), slot = handle & 65535;
         assert.ok(slot < 16, 'Joined player exceeds converter limit');
-        assert.ok(!joined.has(handle), 'Duplicate joined player identity');
-        joined.add(handle);
+        const repeated = clientView && tick === 0 && firstTick === 0 && !changedOpeningSlots.has(slot)
+          && repeatsInitialSeat(raw.subarray(position+8,position+8+length), recoveryContext.initialRoster,
+            recoveryContext.localMask);
+        if (!repeated) {
+          assert.ok(!joined.has(handle), 'Duplicate joined player identity');
+          joined.add(handle);
+          if (tick === 0) changedOpeningSlots.add(slot);
+        }
         maxPlayerSlot = Math.max(maxPlayerSlot, slot);
         assert.ok(players + joined.size <= 16, 'Participant roster exceeds converter limit');
         assert.ok(raw.readInt32LE(position + 16) >= 0, 'Invalid join respawn timer');
@@ -185,7 +206,7 @@ export const readEnvelope = (path, options) => readPerformanceEnvelope(path, 984
 
 export async function readPerformanceEnvelope(path, protocol, {allowClientView = false,botAwareHost = false, allowCappedClientNetwork = false,
   allowTextClientSettings = false, textClientSettingsRate = allowTextClientSettings ? 120 : undefined,
-  allowMissingTextSettingsId = false, observeTickBlock, observeRecord} = {}) {
+  allowMissingTextSettingsId = false, exporterRevision, observeTickBlock, observeRecord} = {}) {
   const beta9 = protocol === 9871;
   assert.ok(beta9 || protocol === 9848, 'Unsupported Performance Build protocol');
   const maxSeats = beta9 ? 8 : 4;
@@ -202,8 +223,8 @@ export async function readPerformanceEnvelope(path, protocol, {allowClientView =
     assert.ok(words[11] > 0 && words[11] <= 432000 && words[25] > 0 && words[25] <= maxSeats, 'Invalid tick or seat count');
     const flags = words[7], network = Boolean(flags & 2), universal = Boolean(flags & 8);
     const clientView = Boolean(flags & 64);
-    const textSettings = !beta9 && allowClientView && clientView && words[3] === textClientSettingsRate
-      && words[4] === 13368 && words[22] === 440 && words[24] > 0 && words[24] <= 1024 * 1024
+    const textSettings = allowClientView && clientView && words[3] === textClientSettingsRate
+      && words[4] === optionsSize + 8 && words[22] === variantSize && words[24] > 0 && words[24] <= 1024 * 1024
       && (head.readBigUInt64LE(488) !== 0n || allowMissingTextSettingsId) && head.subarray(384,448).every(byte => byte === 0);
     assert.ok(textSettings || [optionsSize, optionsSize + 4].includes(words[4]), 'Unsupported Performance Build options layout');
     // Beta 8 writes MAP_SOURCE even for a local map with no Workshop identity.
@@ -235,9 +256,11 @@ export async function readPerformanceEnvelope(path, protocol, {allowClientView =
       assert.ok(offset >= 504 && offset + length <= (before ? stream : size), 'Section outside permitted range');
       spans.push([offset, offset + length]);
     }
+    let initialRoster;
     if (namesSize) {
       assert.equal(namesSize, 464, 'Unsupported recorded roster layout');
       const roster=await readBlock(file,namesOffset,namesSize);
+      if (beta9 && exporterRevision >= 58 && clientView) initialRoster = roster;
       assert.equal(roster.readUInt32LE(0),0x52545352,'Invalid recorded roster');
       const count=roster.readUInt32LE(4);
       assert.ok(count>=1&&count<=16,'Invalid recorded roster count');
@@ -311,7 +334,8 @@ export async function readPerformanceEnvelope(path, protocol, {allowClientView =
         firstHash:firstSample.readBigUInt64LE(8),players});
     }
     const net = universal ? await inspectNetwork(file, netOffset, netSize, words[10], words[11], players, words[25], {
-      botAwareHost,allowCappedClientNetwork,rosterEvidence,maxSeats:4,teams:words[30],namesSize,ffa:Boolean(variant && variant.readInt32LE(128+19*4) === 0
+      botAwareHost,allowCappedClientNetwork,rosterEvidence,initialRoster,localMask:head.readUInt32LE(476) & 65535,
+      maxSeats:4,teams:words[30],namesSize,ffa:Boolean(variant && variant.readInt32LE(128+19*4) === 0
         && variant.readInt32LE(128+25*4) === 0 && head.readUInt32LE(472) === 0),
     }, clientView, observeRecord) : undefined;
     if (net?.roster_recovery) players = net.roster_recovery.initial_player_count;

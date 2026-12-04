@@ -284,8 +284,11 @@ test('client melee proof has its own reader and preserves every prior binary and
 test('Beta 9 accepts recorded 30/120 Hz with its source-bound viewer and exporter', () => {
   const release = manifest(registry);
   const id = 'h1-performance-beta9-p9871-wasm-v1';
-  assert.deepEqual(release.defaults[id], {exporter_revision:56, analytics_revision:5, viewer_revision:16, max_players:16});
-  assert.deepEqual(release.recipes[id], [release.defaults[id]]);
+  assert.deepEqual(release.defaults[id], {exporter_revision:58, analytics_revision:5, viewer_revision:16, max_players:16});
+  assert.deepEqual(release.recipes[id], [56,57,58].map(exporter_revision => ({...release.defaults[id], exporter_revision})));
+  const missing=structuredClone(registry);
+  delete missing.processing.requirements.native_kill_awards;
+  assert.throws(()=>manifest(missing));
   assert.equal(release.requirements.beta9, 'halospawns.h1Beta9.v1');
   assert.equal(registry.profiles.find(p => p.id === id).protocol_revision, 9871);
 });

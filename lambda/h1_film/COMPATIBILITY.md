@@ -1,5 +1,15 @@
 # H1 Film Compatibility
 
+## Beta 9 client recordings and full rosters
+
+Beta 9 uses different options and variant sizes from Beta 8. Exporter 57
+enables verified empty-label and recorded-text playback at both source rates.
+Exporter 58 also recognizes a repeated frame-zero join for an already seated
+remote player in the sixteen-player preflight. The Beta 9 release notes record
+the identity checks, the earlier exceptions that still apply, the
+checksum-specific Prisoner repair and the generated regression cases.
+[Beta 9 compatibility investigation](BETA9.md#replay-compatibility-investigation)
+
 ## Beta 8 embedded clients with recorded text settings at 30 Hz
 
 Exporter 54 reads the 13,368-byte options layout at 30 Hz using the same

@@ -6,13 +6,19 @@ import {matchesProfile} from './build-identity.mjs';
 export const EMPTY_CLIENT_BUILD_EXPORTER = 47;
 export const CLIENT_TEXT_SETTINGS_EXPORTER = 49;
 export const RECHECK_CLIENT_MATCH_EXPORTER = 51;
-const BETA8_PROFILE = 'h1-performance-beta8-p9848-wasm-v1';
-const BETA8_SOURCE = '3194e680896cead7326c2a3fcb9e35e85de1d7cc';
+const emptyClientRules = {
+  'h1-performance-beta8-p9848-wasm-v1': {source:'3194e680896cead7326c2a3fcb9e35e85de1d7cc', protocol:9848,
+    revision:EMPTY_CLIENT_BUILD_EXPORTER, textSize:13368},
+  'h1-performance-beta9-p9871-wasm-v1': {source:'79ed3f400cad7c0f19dacac77b3d1f67511aecbf', protocol:9871,
+    revision:57, textSize:13628},
+};
 
 // The recorder's alternate options layout uses the same text playback path at
 // either source rate. Older conversion recipes reviewed only the 120 Hz layout.
-export function clientTextSettingsRate(revision, rate) {
+export function clientTextSettingsRate(revision, rate, protocol = 9848) {
   if (!Number.isSafeInteger(revision)) return undefined;
+  if (protocol === 9871) return revision >= 57 && [30,120].includes(rate) ? rate : undefined;
+  if (protocol !== 9848) return undefined;
   if (rate === 120 && revision >= CLIENT_TEXT_SETTINGS_EXPORTER) return rate;
   if (rate === 30 && revision >= 54) return rate;
 }
@@ -20,11 +26,11 @@ export function clientTextSettingsRate(revision, rate) {
 // A zero-filled recorder label contains no source identity. Only the enclosing,
 // already verified host can supply an engine to try for this embedded world.
 export function hostForEmptyClientBuild(report, host, player) {
-  const textRate = clientTextSettingsRate(report.exporter_revision, host.tick_rate);
-  if (!Number.isSafeInteger(report.exporter_revision) || report.exporter_revision < EMPTY_CLIENT_BUILD_EXPORTER
-      || report.engine_profile !== BETA8_PROFILE
-      || report.provenance.engine_source?.git_commit !== BETA8_SOURCE || !(report.simulation?.hash_checks > 0)
-      || host.format !== 3 || host.protocol_revision !== 9848
+  const rule = emptyClientRules[report.engine_profile];
+  const textRate = clientTextSettingsRate(report.exporter_revision, host.tick_rate, host.protocol_revision);
+  if (!rule || !Number.isSafeInteger(report.exporter_revision) || report.exporter_revision < rule.revision
+      || report.provenance.engine_source?.git_commit !== rule.source || !(report.simulation?.hash_checks > 0)
+      || host.format !== 3 || host.protocol_revision !== rule.protocol
       || (host.tick_rate !== 30 && textRate === undefined)
       || !Number.isInteger(player) || player < 0 || player > 15
       || !/^[0-9a-f]{16}$/.test(host.match_id) || host.match_id === '0000000000000000') return undefined;
@@ -33,14 +39,15 @@ export function hostForEmptyClientBuild(report, host, player) {
 
 export function matchesEmptyClientBuild(envelope, profile, playback) {
   const host = playback.verifiedClientHost;
-  return Boolean(host && playback.embeddedClient === true && Number.isSafeInteger(playback.exporterRevision)
-    && playback.exporterRevision >= EMPTY_CLIENT_BUILD_EXPORTER && profile.id === BETA8_PROFILE
-    && profile.source?.git_commit === BETA8_SOURCE && envelope.recording_kind === 'client-view'
+  const rule = emptyClientRules[profile.id];
+  return Boolean(rule && host && playback.embeddedClient === true && Number.isSafeInteger(playback.exporterRevision)
+    && playback.exporterRevision >= rule.revision && profile.protocol_revision === rule.protocol
+    && profile.source?.git_commit === rule.source && envelope.recording_kind === 'client-view'
     && envelope.build === '' && envelope.format === profile.format && envelope.protocol_revision === profile.protocol_revision
     && envelope.tick_rate === (host.tick_rate ?? 30)
     && (envelope.tick_rate === 30 || (playback.exporterRevision >= CLIENT_TEXT_SETTINGS_EXPORTER && envelope.tick_rate === 120))
-    && (envelope.text_settings_options_bytes === undefined || (envelope.text_settings_options_bytes === 13368
-      && clientTextSettingsRate(playback.exporterRevision, envelope.tick_rate) === envelope.tick_rate))
+    && (envelope.text_settings_options_bytes === undefined || (envelope.text_settings_options_bytes === rule.textSize
+      && clientTextSettingsRate(playback.exporterRevision, envelope.tick_rate, rule.protocol) === envelope.tick_rate))
     && envelope.map === host.map && (envelope.match_id === host.match_id ||
       (playback.exporterRevision >= RECHECK_CLIENT_MATCH_EXPORTER && envelope.match_id === '0000000000000000'
         && host.match_check?.player === host.player && host.match_check.inputs > 0 && host.match_check.messages > 0))
@@ -68,10 +75,12 @@ export function recheckedClientMatch(log, parts, part) {
 // recording's text when its raw options belong to another build.
 export function playbackBuildMatches(log, envelope) {
   const marker = 'RECORDED BY ANOTHER BUILD';
-  if (envelope.text_settings_options_bytes !== 13368) return !log.includes(marker);
+  if (envelope.text_settings_options_bytes === undefined) return !log.includes(marker);
+  const rule = Object.values(emptyClientRules).find(r => r.textSize === envelope.text_settings_options_bytes);
+  if (!rule || (envelope.protocol_revision !== undefined && envelope.protocol_revision !== rule.protocol)) return false;
   const messages = log.split('\n').filter(line => line.includes(marker));
   return messages.length === 1 && messages[0].includes(
-    marker + ' -- "unnamed", wire revision 9848 (this build is 9848). Its settings were read from their TEXT,')
+    marker + ` -- "unnamed", wire revision ${rule.protocol} (this build is ${rule.protocol}). Its settings were read from their TEXT,`)
     && log.includes(`[film] gametype: the film's own record of "${envelope.gametype}" (from its text)`);
 }
 

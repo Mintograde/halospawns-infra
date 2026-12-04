@@ -7,6 +7,7 @@ import {inspectMatchFilm,matchFilmPolicy} from './match-film.mjs';
 import {readClientAccount,readHostLedger} from './format3-diagnostics.mjs';
 import {TABLES,decodeDiagnosticRow,pairShotVerdicts,linkedPull} from './diagnostics-codec.mjs';
 import {classifyGameplayMetrics} from './gameplay-metrics.mjs';
+import {nativeKillAwards} from './kill-feed.mjs';
 import {addGameplayEstimates} from './gameplay-estimates.mjs';
 import {deriveMeleeMetrics} from './melee-metrics.mjs';
 
@@ -203,7 +204,7 @@ export function bindGameplayShots(events,{ledger,accounts}) {
   });
 }
 
-export async function buildGameplayMetrics({film,evidence,encoding,includeEstimates=false,definitionVersion=1,exporterRevision}) {
+export async function buildGameplayMetrics({film,evidence,encoding,includeEstimates=false,definitionVersion=1,exporterRevision,nativeAwards=false}) {
   for(const kind of ['shot','damage','death']) assert.notEqual(
     encoding.native_analytics.combat[`${kind}_coverage`].reason,'capped',
     'Gameplay metrics require uncapped combat evidence');
@@ -219,13 +220,20 @@ export async function buildGameplayMetrics({film,evidence,encoding,includeEstima
   const source=recordedGameplaySources(await readFile(film),exporterRevision);
   const args={events:events.filter(e=>e.kind<=3),slots:encoding.players,deaths:encoding.native_analytics.combat.deaths,definitionVersion,
     partialRecording:encoding.source_first_clock!==0 || encoding.analytics.match_end_source_tick===null};
-  const exact=classifyGameplayMetrics({...args,events:bindGameplayShots(args.events,source)});
-  const product=includeEstimates ? addGameplayEstimates(exact,args) : exact.product;
-  if(exporterRevision>=29) product.metrics.push(...deriveMeleeMetrics({...args,sourceTickRate:encoding.source_hz??120,
+  let gameplay, feedWeapons;
+  if (nativeAwards) ({gameplay, feedWeapons} = nativeKillAwards(args));
+  else {
+    const exact=classifyGameplayMetrics({...args,events:bindGameplayShots(args.events,source)});
+    gameplay=includeEstimates ? addGameplayEstimates(exact,args) : exact.product;
+  }
+  if(exporterRevision>=29) {
+    const melee = deriveMeleeMetrics({...args,sourceTickRate:encoding.source_hz??120,
     events:exporterRevision>=36?bindMeleeReports(events,source,{allowClientCopies:exporterRevision>=39}):events,
     doubleMeleeDefinition:exporterRevision>=36?2:1,
     resolveNonMeleeFinishers:exporterRevision>=37,
-    resolveBackwhackFinishers:exporterRevision>=38}));
+    resolveBackwhackFinishers:exporterRevision>=38});
+    gameplay.metrics.push(...melee.filter(m => !nativeAwards || m.id === 'double_melee_kills'));
+  }
   else assert.ok(events.every(e=>e.kind<=3),'Melee evidence requires its frozen exporter');
-  return product;
+  return {gameplay, feedWeapons};
 }

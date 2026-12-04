@@ -11,6 +11,7 @@ void hs_combat_applied(const void *damage, int object, int actual,
     float health_before, float health_after, float health_maximum, int part);
 void hs_combat_headshot(int object);
 void hs_combat_death(int kind, int killer, int victim);
+void hs_observe_death_weapon(int victim);
 void hs_combat_kill(int killer, int victim, int spree);
 void hs_combat_multikill(int player, int tier);
 #endif

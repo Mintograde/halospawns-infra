@@ -6,6 +6,10 @@ typedef struct {
     int kind, clock, slot, physical, victim, unit, weapon, relationship, headshot;
     unsigned int shot, deal;
     float before[2], after[2];
+#ifdef H1_KILL_FEED_AWARDS
+    int three_shot, death_weapon;
+    const char *feed_weapon_tag;
+#endif
 #ifdef H1_MELEE_EXPORT
     unsigned int melee;
     int ready_clock, category, backwhack;
@@ -17,6 +21,27 @@ typedef struct {
 static hs_gameplay_event hs_gameplay_events[2048];
 static int hs_gameplay_count;
 static unsigned int hs_gameplay_deal, hs_gameplay_next_deal;
+#ifdef H1_KILL_FEED_AWARDS
+#include "blampc_kill_feed.h"
+static hs_gameplay_event *hs_feed_event;
+static int hs_three_killer = -1, hs_three_victim = -1;
+
+/* Called immediately after the game's death hook resolves and caches its icon.
+ * A screen, a HUD message or a network echo never enters this observer. */
+void hs_observe_death_weapon(int victim)
+{
+    if (!hs_feed_event) return;
+    if (hs_slot(victim) != hs_feed_event->victim) hs_fail("kill feed victim differs");
+    int code = blampc_kill_feed_death_weapon(victim);
+    hs_feed_event->death_weapon = code;
+    if (code > 0) {
+        int tag = (code & ~BLAMPC_KILL_FEED_PERFECT) - 1;
+        if (tag < 0 || !global_tag_instances) hs_fail("invalid native death weapon");
+        hs_feed_event->feed_weapon_tag = global_tag_instances[tag].name;
+    }
+    hs_feed_event = NULL;
+}
+#endif
 
 static hs_gameplay_event *hs_gameplay_add(int kind)
 {
@@ -99,6 +124,11 @@ static void hs_gameplay_death(const hs_death *death)
     hs_gameplay_event *e = hs_gameplay_add(2);
     e->slot = death->killer; e->victim = death->victim; e->weapon = death->weapon;
     e->relationship = death->kind; e->headshot = death->headshot;
+#ifdef H1_KILL_FEED_AWARDS
+    e->three_shot = death->kind == 0 && death->killer >= 0 &&
+        death->killer == hs_three_killer && death->victim == hs_three_victim;
+    hs_feed_event = e;
+#endif
 #ifdef H1_MELEE_EXPORT
     e->unit = hs_melee_aftermath_object;
     e->category = death->weapon < 0 ? -1 : hs_weapons[death->weapon].category;
@@ -123,6 +153,13 @@ static void hs_gameplay_frame(void)
         hs_uint("weapon_tag", e->weapon < 0 ? 0xffffffffu : (unsigned int)hs_weapons[e->weapon].definition);
         hs_uint("shot", e->shot); hs_uint("deal", e->deal);
         hs_int("relationship", e->relationship); hs_int("headshot", e->headshot);
+#ifdef H1_KILL_FEED_AWARDS
+        if (e->kind == 2) {
+            hs_bool("pgcr_three_shot", e->three_shot);
+            hs_int("death_weapon", e->death_weapon);
+            hs_string("feed_weapon_tag", e->feed_weapon_tag);
+        }
+#endif
 #ifdef H1_MELEE_EXPORT
         hs_uint("melee", e->melee); hs_int("ready_clock", e->ready_clock);
         hs_int("category", e->category); hs_int("backwhack", e->backwhack);

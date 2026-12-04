@@ -289,7 +289,8 @@ export async function buildSniperKills(stage, film, encoding, hasTracks, exporte
         const account=source.accounts.find(a=>a.hash===hash);
         if (!shots.length || !account) continue;
         const resets = await originalUnzoomedShots(join(stage,data.track.id+'.h1film'),
-          data.track,rows(account,'client','hits'),shots,data.anchors);
+          data.track,rows(account,'client','hits'),shots,data.anchors,
+          (file,opts) => readEnvelope(file,{...opts,exporterRevision}));
         for (const deal of resets) extended.resets.add(deal);
       }
     }

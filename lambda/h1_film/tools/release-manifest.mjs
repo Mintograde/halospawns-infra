@@ -20,7 +20,11 @@ export function createReleaseManifest(registry, releaseId, imageDigest) {
       assert.equal(profile.port==='beta9',recipe.viewer_revision===16,'Beta 9 match recipe differs');
       if(profile.port==='beta9') {
         assert.equal(requirements.beta9,'halospawns.h1Beta9.v1');
-        assert.equal(recipe.exporter_revision,56);
+        assert.ok([56,57,58].includes(recipe.exporter_revision));
+      }
+      if (recipe.exporter_revision >= 57) {
+        assert.equal(profile.port, 'beta9');
+        assert.equal(requirements.native_kill_awards, 'halospawns.h1NativeKillAwards.v1');
       }
       assert.equal(recipe.viewer_revision>=15,recipe.exporter_revision>=50,'Capped client network recipe differs');
       if (recipe.viewer_revision>=15) {

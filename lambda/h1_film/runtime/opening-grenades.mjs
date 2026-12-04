@@ -105,7 +105,8 @@ export async function recordedOpening(error, deadline) {
     try {
       const witness = openingInventoryWitness(spawns,Math.min(envelope.tick_rate,mismatch-1));
       const source = await readEnvelope(film,{allowClientView:true,observeRecord:witness.record,
-        textClientSettingsRate:clientTextSettingsRate(Number(values['exporter-revision']), match.host.tick_rate)});
+        exporterRevision:Number(values['exporter-revision']),
+        textClientSettingsRate:clientTextSettingsRate(Number(values['exporter-revision']), match.host.tick_rate, match.host.protocol_revision)});
       if (source.recording_kind !== 'client-view' || source.recorded_own_player !== part.player ||
           !(source.recorded_local_player_mask & (1 << part.player)) || source.match_id !== match.host.match_id) return null;
       views.push({player:part.player,rows:witness.rows()});

@@ -1,5 +1,5 @@
 {
-  "$comment": "Generated from API schemas/h1film_gameplay.py SHA256 dc805b889266fa41ea46d744fa5ba1a322ce080e1ccd4043333fe00add9782b8",
+  "$comment": "Generated from API schemas/h1film_gameplay.py SHA256 a8c0898b5388fd2d4c017e576adccf74e6f4b0f65b169088a3f8c4fbbc97dc0c",
   "$defs": {
     "ClientMeleeTiming": {
       "additionalProperties": false,
@@ -225,6 +225,23 @@
           ],
           "default": null
         },
+        "native_award": {
+          "anyOf": [
+            {
+              "enum": [
+                "pgcr_three_shot",
+                "kill_feed_assassination",
+                "kill_feed_stuck"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Native Award"
+        },
         "remote_melee_timing": {
           "anyOf": [
             {
@@ -268,7 +285,8 @@
         "definition_version": {
           "enum": [
             1,
-            2
+            2,
+            3
           ],
           "title": "Definition Version",
           "type": "integer"
@@ -277,7 +295,8 @@
           "enum": [
             "pistol_three_shot_kills",
             "backwhack_kills",
-            "double_melee_kills"
+            "double_melee_kills",
+            "stuck_grenade_kills"
           ],
           "title": "Id",
           "type": "string"
@@ -307,7 +326,7 @@
           "items": {
             "$ref": "#/$defs/GameplayMetric"
           },
-          "maxItems": 3,
+          "maxItems": 4,
           "minItems": 1,
           "title": "Metrics",
           "type": "array"
@@ -1697,6 +1716,7 @@
             "client_pull",
             "client_impact",
             "client_zoom_reset",
+            "kill_feed",
             "unavailable"
           ],
           "title": "Method",

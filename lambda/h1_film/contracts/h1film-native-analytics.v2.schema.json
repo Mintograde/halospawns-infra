@@ -1155,6 +1155,7 @@
             "client_pull",
             "client_impact",
             "client_zoom_reset",
+            "kill_feed",
             "unavailable"
           ],
           "title": "Method",

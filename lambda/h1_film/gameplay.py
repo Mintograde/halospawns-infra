@@ -2,9 +2,14 @@
 
 from collections import Counter
 
+NATIVE_AWARDS = {
+    "pistol_three_shot_kills": (3, "pgcr_three_shot"),
+    "backwhack_kills": (2, "kill_feed_assassination"),
+    "stuck_grenade_kills": (1, "kill_feed_stuck"),
+}
 
 def validate_gameplay(product, combat, slots, stop, *, definition_version=1, melee_required=False,
-                      double_melee_definition=1, client_melee_allowed=False):
+                      double_melee_definition=1, client_melee_allowed=False, native_awards=False):
     deaths = {event["event_index"]: event for event in combat["deaths"]}
     kills = Counter(event["killer_slot"] for event in deaths.values() if event["kind"] == "kill")
     weapons = {weapon["weapon_id"]: weapon["tag_path"] for weapon in combat["weapons"]}
@@ -13,6 +18,8 @@ def validate_gameplay(product, combat, slots, stop, *, definition_version=1, mel
     expected = {"pistol_three_shot_kills"}
     if melee_required:
         expected |= {"backwhack_kills", "double_melee_kills"}
+    if native_awards:
+        expected |= NATIVE_AWARDS.keys()
     if set(ids) != expected or len(ids) != len(expected):
         raise ValueError("Gameplay metrics differ from the frozen exporter")
     for metric in product["metrics"]:
@@ -20,6 +27,9 @@ def validate_gameplay(product, combat, slots, stop, *, definition_version=1, mel
         missing = "missing_melee_evidence" if melee else "missing_shot_evidence"
         expected_definition = (double_melee_definition if metric["id"] == "double_melee_kills"
                                else 1 if melee else definition_version)
+        award = None
+        if native_awards and metric["id"] in NATIVE_AWARDS:
+            expected_definition, award = NATIVE_AWARDS[metric["id"]]
         if metric["definition_version"] != expected_definition:
             raise ValueError("Gameplay definition differs from the frozen exporter")
         players = metric["players"]
@@ -39,6 +49,8 @@ def validate_gameplay(product, combat, slots, stop, *, definition_version=1, mel
                 raise ValueError("Gameplay counts contradict coverage or combat kills")
             lists = [player["examples"]]
             estimates = player.get("estimates")
+            if award and (estimates is not None or unknown):
+                raise ValueError("Native award cannot have estimated or unknown kills")
             if melee and estimates is not None:
                 raise ValueError("Melee metrics do not admit estimates")
             if estimates is not None:
@@ -53,14 +65,17 @@ def validate_gameplay(product, combat, slots, stop, *, definition_version=1, mel
                 if indices != sorted(set(indices)):
                     raise ValueError("Gameplay examples must be ordered and distinct")
             for example in [e for examples in lists for e in examples]:
+                if example.get("native_award") != award or (
+                        award and example["start_source_tick"] != example["end_source_tick"]):
+                    raise ValueError("Invalid native award example")
                 death = deaths.get(example["kill_event_index"])
                 if not (death and death["kind"] == "kill" and death["killer_slot"] == player["slot_index"]
                         and (melee or definition_version != 2 or death.get("headshot") is True)
                         and death["victim_slot"] == example["victim_slot"]
                         and death["source_tick"] == example["end_source_tick"]
                         and 0 <= example["start_source_tick"] <= example["end_source_tick"] < stop
-                        and (categories.get(death["weapon_id"]) == "melee" if melee else
-                             weapons.get(death["weapon_id"], "").replace("\\", "/").lower() == "weapons/pistol/pistol")):
+                        and (award or (categories.get(death["weapon_id"]) == "melee" if melee else
+                             weapons.get(death["weapon_id"], "").replace("\\", "/").lower() == "weapons/pistol/pistol"))):
                     raise ValueError("Gameplay example differs from its verified pistol kill")
                 timing = example.get("melee_timing")
                 remote = example.get("remote_melee_timing")

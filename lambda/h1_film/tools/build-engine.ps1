@@ -19,10 +19,12 @@ param(
     [switch]$SniperEvidence,
     [switch]$SniperDamageGraph,
     [switch]$VerifiedPovRecovery,
+    [switch]$KillFeedAwards,
     [int]$Jobs = 12,
     [string]$Volume = 'halospawns-h1-engine-builds'
 )
 $ErrorActionPreference = 'Stop'
+if ($KillFeedAwards -and ($Port -ne 'beta9' -or -not $Gameplay)) { throw 'Native kill awards require Beta 9 gameplay export.' }
 if ($VerifiedPovRecovery -and (-not $ClientView -or $Port -notin @('beta6','beta7','beta8','beta9'))) { throw 'Verified POV recovery requires an embedded-client engine.' }
 if ($RemoteMelee -and -not $Melee) { throw 'Remote melee requires melee evidence.' }
 if ($SpawnEvents -and -not $Combat) { throw 'Spawn events require observational export.' }
@@ -61,6 +63,7 @@ if ($SniperKills) { $variant += '-sniper-kills-v1' }
 if ($SniperEvidence) { $variant += '-sniper-evidence-v2' }
 if ($SniperDamageGraph) { $variant += '-sniper-damage-graph-v1' }
 if ($VerifiedPovRecovery) { $variant += '-verified-pov-recovery-v1' }
+if ($KillFeedAwards) { $variant += '-kill-feed-awards-v1' }
 if ($variant.Length -gt 240) {
     $variant = 'features-' + [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
         [Text.Encoding]::UTF8.GetBytes($variant))).ToLowerInvariant()
@@ -98,6 +101,7 @@ if ($SniperKills) { $gameplayArguments += '-DH1_SNIPER_KILLS=ON' }
 if ($SniperEvidence) { $gameplayArguments += '-DH1_SNIPER_KILLS=ON','-DH1_SNIPER_EVIDENCE=ON' }
 if ($SniperDamageGraph) { $gameplayArguments += '-DH1_SNIPER_KILLS=ON','-DH1_SNIPER_EVIDENCE=ON','-DH1_SNIPER_DAMAGE_GRAPH=ON' }
 if ($VerifiedPovRecovery) { $gameplayArguments += '-DH1_VERIFIED_POV_RECOVERY=ON' }
+if ($KillFeedAwards) { $gameplayArguments += '-DH1_KILL_FEED_AWARDS=ON' }
 & docker run @mounts $image emcmake cmake -S "/worker/engines/$Port/wasm" -B $cacheBuild -G 'Unix Makefiles' "-DH1_SOURCE=$sourceStage" "-DH1_COMBAT_EXPORT=$combatFlag" @networkReplayArguments @damageArguments @finiteArguments @rosterArguments @clientViewArguments @gameplayArguments @revisionArguments
 if ($LASTEXITCODE) { throw "WASM configure failed: $LASTEXITCODE" }
 $log = Join-Path $buildPath ('build-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
@@ -131,6 +135,7 @@ if ($LASTEXITCODE -or (($afterJson | ConvertFrom-Json | ConvertTo-Json -Depth 8 
     sniper_evidence = [bool]$SniperEvidence
     sniper_damage_graph = [bool]$SniperDamageGraph
     verified_pov_recovery = [bool]$VerifiedPovRecovery
+    kill_feed_awards = [bool]$KillFeedAwards
     wasm_sha256 = (Get-FileHash -LiteralPath (Join-Path $buildPath 'h1-film.wasm')).Hash.ToLowerInvariant()
     glue_sha256 = (Get-FileHash -LiteralPath (Join-Path $buildPath 'h1-film.js')).Hash.ToLowerInvariant()
 } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $buildPath 'build-candidate.json') -Encoding utf8

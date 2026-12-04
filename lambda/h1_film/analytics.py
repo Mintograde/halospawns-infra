@@ -42,11 +42,16 @@ NATIVE_METRICS = {
 def validate_native_product(product: dict, *, encoding: dict, report: dict) -> None:
     """Check semantic invariants that are not expressible in the DTO JSON schema."""
     validate_pistol(product.get("pistol_accuracy"), encoding=encoding, report=report)
+    native_awards = (report.get("engine_profile") == "h1-performance-beta9-p9871-wasm-v1"
+                     and (report.get("exporter_revision") or 1) >= 57)
     sniper = product.get("sniper")
     if (sniper is not None) != ((report.get("exporter_revision") or 1) >= 42):
         raise ValueError("Sniper evidence differs from exporter recipe")
     if sniper is not None:
         combat = product["combat"]
+        if any(k["method"] == "kill_feed" and (not native_awards or k["zoom"] != "unzoomed")
+               for k in sniper["kills"]):
+            raise ValueError("Native noscopes require a marked rifle kill and its host exporter")
         extended = report["exporter_revision"] >= 43
         version = 3 if report["exporter_revision"] >= 44 else 2 if extended else 1
         if sniper.get("schema") != f"halospawns.h1SniperKills.v{version}":
@@ -121,7 +126,8 @@ def validate_native_product(product: dict, *, encoding: dict, report: dict) -> N
         if encoding.get("analytics_revision") == 5:
             validate_gameplay(product["gameplay"], product["combat"], slots,
                               report["envelope"]["ticks"] if end is None else end + 1,
-                              definition_version=2 if report.get("exporter_revision", 0) >= 24 else 1,
+                              definition_version=3 if native_awards else 2 if report.get("exporter_revision", 0) >= 24 else 1,
+                              native_awards=native_awards,
                               melee_required=report.get("exporter_revision", 0) >= 29,
                               double_melee_definition=2 if report.get("exporter_revision", 0) >= 36 else 1,
                               client_melee_allowed=report.get("exporter_revision", 0) >= 39)

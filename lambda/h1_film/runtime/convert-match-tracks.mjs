@@ -85,6 +85,7 @@ export async function convertMatchTrack(stage,values,report,convertFilm,deadline
   }
   const filmHash = await sha256(film);
   const envelope=await readEnvelope(film,{allowClientView:true,botAwareHost:report.exporter_revision>=26,
+    exporterRevision:report.exporter_revision,
     allowCappedClientNetwork:report.exporter_revision >= 50, textClientSettingsRate:verifiedClientHost?.tick_rate,
     allowMissingTextSettingsId:Boolean(verifiedClientHost?.match_check)});
   assert.equal(envelope.recorded_own_player,part.player,'Recorded client player differs');
