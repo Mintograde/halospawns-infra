@@ -1,5 +1,5 @@
 {
-  "$comment": "Generated from API schemas/h1films.py SHA256 7ed3f706088acdd21c9efb73cf0c0b03157e4f028550981478cc1b16e008c921",
+  "$comment": "Generated from API schemas/h1films.py SHA256 98190220d4c3fa4f601b1c094e92a079ed3103755f571c34bb0fafbe313530a4",
   "$defs": {
     "H1FilmEngine": {
       "additionalProperties": false,
@@ -80,7 +80,8 @@
                   "h1-performance-beta5-p9818-wasm-v1",
                   "h1-performance-beta6-p9839-wasm-v1",
                   "h1-performance-beta7-p9844-wasm-v1",
-                  "h1-performance-beta8-p9848-wasm-v1"
+                  "h1-performance-beta8-p9848-wasm-v1",
+                  "h1-performance-beta9-p9871-wasm-v1"
                 ]
               },
               "map_size_evidence": {
@@ -327,7 +328,7 @@
           "type": "integer"
         },
         "viewer_revision": {
-          "maximum": 15,
+          "maximum": 16,
           "minimum": 1,
           "title": "Viewer Revision",
           "type": "integer"

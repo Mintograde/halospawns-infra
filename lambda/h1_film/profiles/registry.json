@@ -5,7 +5,8 @@
     "h1-performance-beta5-p9818-wasm-v1": "source_commit_suffix_v1",
     "h1-performance-beta6-p9839-wasm-v1": "source_commit_suffix_v1",
     "h1-performance-beta7-p9844-wasm-v1": "source_commit_suffix_v1",
-    "h1-performance-beta8-p9848-wasm-v1": "source_commit_suffix_v1"
+    "h1-performance-beta8-p9848-wasm-v1": "source_commit_suffix_v1",
+    "h1-performance-beta9-p9871-wasm-v1": "source_commit_suffix_v1"
   },
   "processing": {
     "defaults": {
@@ -49,6 +50,12 @@
         "exporter_revision": 55,
         "analytics_revision": 5,
         "viewer_revision": 15,
+        "max_players": 16
+      },
+      "h1-performance-beta9-p9871-wasm-v1": {
+        "exporter_revision": 56,
+        "analytics_revision": 5,
+        "viewer_revision": 16,
         "max_players": 16
       }
     },
@@ -1026,6 +1033,14 @@
           "viewer_revision": 15,
           "max_players": 16
         }
+      ],
+      "h1-performance-beta9-p9871-wasm-v1": [
+        {
+          "exporter_revision": 56,
+          "analytics_revision": 5,
+          "viewer_revision": 16,
+          "max_players": 16
+        }
       ]
     },
     "requirements": {
@@ -1066,7 +1081,8 @@
       "sniper_damage": "halospawns.h1SniperKills.v3",
       "sniper_zoom_reset": "halospawns.h1SniperZoomReset.v1",
       "verified_pov_recovery": "halospawns.h1VerifiedPovRecovery.v1",
-      "capped_client_network": "halospawns.h1MatchReplay.v10"
+      "capped_client_network": "halospawns.h1MatchReplay.v10",
+      "beta9": "halospawns.h1Beta9.v1"
     },
     "client_view_recipes": {
       "h1-performance-beta5-p9818-wasm-v1": [
@@ -1249,6 +1265,29 @@
       },
       "wasm_sha256": "6acec7f28c6bb8100a34067bcd6e96314f8d1c26f1f9a2fb83c8feea280ec27a",
       "glue_sha256": "3d785055230368af5ec9bba5863826573c63e5ad5464230f1f1b185551483258"
+    },
+    {
+      "id": "h1-performance-beta9-p9871-wasm-v1",
+      "format": 3,
+      "protocol_revision": 9871,
+      "tick_rate": 120,
+      "build": "Linux server",
+      "adapter": "beta9-v3-120-v1",
+      "port": "beta9",
+      "export_contract": "HSFT0001",
+      "transport_contract": "HSFT0002",
+      "analytics_contract": "halospawns.h1AnalyticsSource.v1",
+      "map_cache_version": 7,
+      "source": {
+        "project": "h1arena",
+        "git_commit": "79ed3f400cad7c0f19dacac77b3d1f67511aecbf",
+        "git_date": "2026-12-03",
+        "algorithm": "halospawns.sourceTreeSha256.v1",
+        "files": 13032,
+        "sha256": "1aa3234dc08bbe7f5d6ac875f1e7203f7e9178d7f428e6acf21819c3330d8fa4"
+      },
+      "wasm_sha256": "f61919ffa2aa8e9e188e0d0562ca5311bcce1944f5fee42bae0876cd0eaa5acd",
+      "glue_sha256": "a96b2e7b919dfb55a554f72dbbe51f7815c65bc11b65793861f89499bcfba333"
     }
   ],
   "exporters": [
@@ -2236,6 +2275,13 @@
       "transport_contract": "HSFT0002",
       "wasm_sha256": "a0270fc19890734d3dd1ae01e2f7a7de0293295624ca403fd89c999186ced4d1",
       "glue_sha256": "7831471950beac4b41fad3280e640f179eac742d1e475b0c98b0cf169bea5e41"
+    },
+    {
+      "engine_profile": "h1-performance-beta9-p9871-wasm-v1",
+      "revision": 56,
+      "transport_contract": "HSFT0002",
+      "wasm_sha256": "f61919ffa2aa8e9e188e0d0562ca5311bcce1944f5fee42bae0876cd0eaa5acd",
+      "glue_sha256": "a96b2e7b919dfb55a554f72dbbe51f7815c65bc11b65793861f89499bcfba333"
     }
   ]
 }

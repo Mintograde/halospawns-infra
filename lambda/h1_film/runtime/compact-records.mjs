@@ -70,12 +70,12 @@ async function rowColumns(bytes,count,keyOffset,schedule) {
   return out;
 }
 
-export async function readRecordedTable(bytes,descriptor,matchId,codecs={}) {
+export async function readRecordedTable(bytes,descriptor,matchId,codecs={},maxSeats=4) {
   const schedule=codecs.schedule??(async()=>{});check(bytes.length<=MAX,'source too large');const v=view(bytes),u=at=>v.getUint32(at,true);
   if(descriptor.kind==='pad') {
     check(bytes.length>=64,'short PAD');const h=Array.from({length:16},(_,i)=>u(i*4));
     const [magic,version,header,seats,stride,count,,flags,eventCount,eventSize,eventOffset,entriesOffset,,,rawSize,packedSize]=h;
-    check([0x31444150,0x32444150,0x33444150].includes(magic)&&version===1&&header===64&&seats>=1&&seats<=4&&stride===14&&count<=432000&&flags<=31&&eventCount<=65536&&eventSize===16&&eventOffset===64&&entriesOffset===64+eventCount*16,'invalid PAD');
+    check([0x31444150,0x32444150,0x33444150].includes(magic)&&version===1&&header===64&&seats>=1&&seats<=maxSeats&&stride===14&&count<=432000&&flags<=31&&eventCount<=65536&&eventSize===16&&eventOffset===64&&entriesOffset===64+eventCount*16,'invalid PAD');
     const expected=eventCount*16+seats*14*count;check(bounded(expected),'PAD overflow');let data=bytes.subarray(64);
     if(flags&8){check(magic===0x33444150&&rawSize===expected&&packedSize===bytes.length-64,'invalid packed PAD');data=await unpackMszip(data,expected,codecs);}
     check(data.length===expected,'PAD coverage differs');

@@ -1,6 +1,6 @@
 // Rates implemented by each pinned upstream source, independent of its default.
 // Beta 3 and the retained arena snapshot have no runtime rate switch.
-const SWITCHABLE = new Set([9803, 9818, 9839, 9844, 9848]);
+const SWITCHABLE = new Set([9803, 9818, 9839, 9844, 9848, 9871]);
 export const TICK_RATE_EXPORTER = 40;
 export const TICK_RATE_CONTRACT = 'halospawns.h1TickRates.v1';
 

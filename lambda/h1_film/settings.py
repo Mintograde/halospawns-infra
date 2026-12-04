@@ -19,6 +19,8 @@ SCHEMA = "halospawns.h1FilmSettings.v1"
 MAX_DOCUMENT_BYTES = 256 * 1024
 MAX_TEXT_BYTES = 1024 * 1024
 LAYOUTS = {
+    "beta9": (504, 85, 13620, {"shot_delay_aim_ms": 13292, "input_pipeline_ticks": 13296,
+                               "aim_rate_hz": 13320, "shot_aim_ahead_ticks": 13300}),
     "beta8": (504, 78, 13360, {"shot_delay_aim_ms": 13032, "input_pipeline_ticks": 13036,
                             "aim_rate_hz": 13060, "shot_aim_ahead_ticks": 13040}),
     "beta7": (504, 78, 13356, {"shot_delay_aim_ms": 13028, "input_pipeline_ticks": 13032,
@@ -64,6 +66,8 @@ BETA6_VARIANT_FIELDS = list(BETA5_VARIANT_FIELDS)
 BETA6_VARIANT_FIELDS.insert(10, "ctf_flag_reset_s")
 BETA6_VARIANT_FIELDS.insert(18, "ball_reset_s")
 BETA6_VARIANT_FIELDS.extend(("smoke_rendering", "map_scripts_off", "alternating_powerups"))
+BETA9_ADDED_FIELDS = ("team_count", "teammate_weapon_swap", "death_indicators", "race_type",
+                      "race_team_scoring", "teammate_combat", "vehicles")
 BETA6_VARIANT_ALIASES = {"footstep_sounds": "footstep_sounds_level", "kill_restores": "kill_restores_mode"}
 VARIANT_BOOLEANS = set("""
 ctf_assault ctf_flag_must_reset ctf_flag_at_home king_moving_hill ball_random_start
@@ -93,6 +97,11 @@ mouse_adv_postscale_y
 WEAPONS = "pistol sniper_rifle rocket_launcher plasma_pistol assault_rifle needler plasma_rifle shotgun".split()
 
 
+BETA9_KEYS = {f"variant.{name}" for name in BETA9_ADDED_FIELDS} | {"tuning.plasma_pistol_pushback"} | {
+    f"weapon.{weapon}.{field}" for weapon in WEAPONS for field in ("magnetism_friction", "magnetism_adhesion")
+}
+
+
 def catalogue() -> dict:
     definitions = {}
 
@@ -117,6 +126,13 @@ def catalogue() -> dict:
         name = BETA6_VARIANT_ALIASES.get(key, key)
         if f"variant.{name}" not in definitions:
             add(f"variant.{name}", unit="seconds" if name.endswith("_s") else "code")
+    for key in BETA9_ADDED_FIELDS:
+        switch = key in ("teammate_weapon_swap", "death_indicators")
+        add(f"variant.{key}", "boolean" if switch else "integer", "boolean" if switch else "code")
+    add("tuning.plasma_pistol_pushback")
+    for weapon in WEAPONS:
+        for field in ("magnetism_friction", "magnetism_adhesion"):
+            add(f"weapon.{weapon}.{field}", "number", "ratio")
     for key, unit in (("shot_delay_aim_ms", "milliseconds"), ("input_pipeline_ticks", "source_ticks"),
                       ("aim_rate_hz", "hertz"), ("shot_aim_ahead_ticks", "source_ticks")):
         add(f"timing.{key}", unit=unit, meaning="recorded_simulation_setting")
@@ -286,8 +302,8 @@ def extract(path: Path, *, report: dict, encoding: dict) -> dict:
         words = struct.unpack_from("<32I", header)
         if words[:4] != (0x314D4C46, profile["format"], profile["protocol_revision"], profile["tick_rate"]):
             raise ValueError("Settings header differs from engine profile")
-        if words[16] not in ((504, 536) if profile["port"] in ("beta6", "beta7", "beta8") else (header_size,)) or words[4] not in (
-            options_size, options_size + 4 if profile["port"] in ("beta4", "beta5", "beta6", "beta7", "beta8") else options_size
+        if words[16] not in ((504, 536) if profile["port"] in ("beta6", "beta7", "beta8", "beta9") else (header_size,)) or words[4] not in (
+            options_size, options_size + 4 if profile["port"] in ("beta4", "beta5", "beta6", "beta7", "beta8", "beta9") else options_size
         ):
             raise ValueError("Unsupported recorded settings layout")
         if not header_size <= words[17] <= size:
@@ -318,7 +334,8 @@ def extract(path: Path, *, report: dict, encoding: dict) -> dict:
         raise ValueError("Unsupported recorded variant layout")
     fields = {key: unavailable("not_recorded") for key, definition in CATALOGUE["definitions"].items()
               if definition["scope"] != "recorder_profile"
-              and (key != "variant.weapon_set" or profile["port"] in ("beta7", "beta8"))}
+              and (key not in BETA9_KEYS or profile["port"] == "beta9")
+              and (key != "variant.weapon_set" or profile["port"] in ("beta7", "beta8", "beta9"))}
     if variant:
         name = variant[:128].split(b"\0", 1)[0].decode("utf-8", errors="replace")
         fields["variant.name"] = entry("variant.name", name, "recorded_variant")
@@ -327,12 +344,14 @@ def extract(path: Path, *, report: dict, encoding: dict) -> dict:
         ][:field_count]
         if profile["port"] == "beta5":
             variant_fields = BETA5_VARIANT_FIELDS
-        elif profile["port"] in ("beta6", "beta7", "beta8"):
-            variant_fields = BETA6_VARIANT_FIELDS + (["weapon_set"] if profile["port"] in ("beta7", "beta8") else [])
+        elif profile["port"] in ("beta6", "beta7", "beta8", "beta9"):
+            variant_fields = BETA6_VARIANT_FIELDS + (["weapon_set"] if profile["port"] in ("beta7", "beta8", "beta9") else [])
+        if profile["port"] == "beta9":
+            variant_fields = [*variant_fields, *BETA9_ADDED_FIELDS]
         for key in VARIANT_FIELDS:
             fields[f"variant.{key}"] = unavailable("not_supported")
         for index, key in enumerate(variant_fields):
-            if profile["port"] in ("beta6", "beta7", "beta8"):
+            if profile["port"] in ("beta6", "beta7", "beta8", "beta9"):
                 key = BETA6_VARIANT_ALIASES.get(key, key)
             elif key not in VARIANT_FIELDS or (profile["port"] == "beta5" and key in ("footstep_sounds", "kill_restores")):
                 continue  # Beta5 changed these from booleans to sliders/enums.
@@ -344,7 +363,7 @@ def extract(path: Path, *, report: dict, encoding: dict) -> dict:
     tuning, lobby = config.get("tuning", {}), config.get("lobby", {})
     for key in fields:
         group, name = key.split(".", 1)
-        if group in ("tuning", "network", "bots") and name in (*TUNING_FIELDS, "magnetism_friction",
+        if group in ("tuning", "network", "bots") and name in (*TUNING_FIELDS, "plasma_pistol_pushback", "magnetism_friction",
                 "magnetism_adhesion", "net_model", "shot_prediction", "max_players", "players_per_machine",
                 "bots", "bot_skill", "bot_teams"):
             fields[key] = text_value(key, tuning.get(name))
@@ -374,7 +393,7 @@ def extract(path: Path, *, report: dict, encoding: dict) -> dict:
         raise ValueError("Settings tick count differs from verified envelope")
     if words[7] & 2:
         header_fields.update(initial_human_player_count=words[31] & 255, recorder_player_slot=(words[31] >> 8) & 255)
-        if profile["port"] in ("beta6", "beta7", "beta8"):
+        if profile["port"] in ("beta6", "beta7", "beta8", "beta9"):
             own = (struct.unpack_from("<I", header, 476)[0] >> 16) & 255
             if own < 16:
                 header_fields["recorder_player_slot"] = own
@@ -382,7 +401,7 @@ def extract(path: Path, *, report: dict, encoding: dict) -> dict:
                 header_fields.pop("recorder_player_slot", None)
     else:
         header_fields["initial_human_player_count"] = words[25]
-    if profile["port"] in ("beta4", "beta5", "beta6", "beta7", "beta8"):
+    if profile["port"] in ("beta4", "beta5", "beta6", "beta7", "beta8", "beta9"):
         created = struct.unpack_from("<Q", header, 464)[0]
         if created:
             header_fields["created_utc"] = created
@@ -399,9 +418,10 @@ def extract(path: Path, *, report: dict, encoding: dict) -> dict:
         fields[f"observed.{key}"] = entry(f"observed.{key}", value, "verified_simulation") if value is not None else unavailable("not_observed", "verified_simulation")
     fields["observed.effective_respawn_seconds"] = unavailable("not_exported")
     profiles = []
-    for index in range(8):
+    max_seats = 8 if profile["port"] == "beta9" else 4
+    for index in range(32 if profile["port"] == "beta9" else 8):
         section = config.get(f"profile{index}")
-        local_seats = [seat for seat in range(min(words[25], 4)) if lobby.get(f"seat{seat + 1}_profile") == str(index)]
+        local_seats = [seat for seat in range(min(words[25], max_seats)) if lobby.get(f"seat{seat + 1}_profile") == str(index)]
         if section is None or not local_seats:
             continue
         values = {f"profile.{key}": text_value(f"profile.{key}", section.get(key)) for key in PROFILE_FIELDS}

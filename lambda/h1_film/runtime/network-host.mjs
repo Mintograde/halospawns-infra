@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 // with the remote roster, but (unlike remote humans) have no FNET drop bit.
 // Neither lobby bots nor the downloaded film's viewing-player mask proves this.
 export function classifyNetworkHost({players,localPlayers,initialDropMask,observedRemoteMask,
-  firstTick,initialRosterChanged,initialMaskChanged,rosterEvidence}) {
+  firstTick,initialRosterChanged,initialMaskChanged,rosterEvidence,maxSeats=4}) {
   if(firstTick!==0 || !Number.isInteger(initialDropMask) || initialDropMask<0
     || initialDropMask>>>players || initialRosterChanged || initialMaskChanged)return;
   const nonremote=Array.from({length:players},(_,slot)=>slot).filter(slot=>!(initialDropMask&(1<<slot)));
@@ -20,7 +20,7 @@ export function classifyNetworkHost({players,localPlayers,initialDropMask,observ
     // works on mirrored films, which may omit the optional item directory.
     locals=0;basis={kind:'initial_remote_player_v1'};
   } else return; // One nonremote participant could be a bot, not a human host.
-  if(!Number.isInteger(locals)||locals<0||locals>4
+  if(!Number.isInteger(locals)||locals<0||locals>maxSeats
     || (locals ? locals!==localPlayers : localPlayers!==1))return;
   if(rosterEvidence?.rounds&&rosterEvidence.rounds.local_player_mask!==(1<<locals)-1)return;
   const hostSlots=Array.from({length:locals},(_,slot)=>slot);

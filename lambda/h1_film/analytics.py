@@ -209,7 +209,7 @@ def verified_products(directory: Path, *, film_sha256: str) -> tuple[dict, dict,
     ]
     if "30hz" in encoding and encoding["30hz"] is None:
         if report.get("reference") or encoding.get("verification") != {
-            "mode": "inline-bounded-poses" if encoding.get("viewer_profile_revision") in (4, 5) else "inline-lossless",
+            "mode": "inline-bounded-poses" if encoding.get("viewer_profile_revision") in (4, 5, 17) else "inline-lossless",
             source_rate_key(profile["tick_rate"]): ticks, "30hz": None,
         }:
             raise ValueError("Missing source-rate viewer verification")
@@ -234,6 +234,32 @@ def verified_products(directory: Path, *, film_sha256: str) -> tuple[dict, dict,
             ):
                 raise ValueError("H1 compact replay differs from the native reference")
     return report, encoding, candidate / "analytics.30hz.json.zst"
+
+
+def _simulated_team_results(game, participants, previous_teams, simulation):
+    scores = simulation["team_scores"]
+    active = simulation["active_team_mask"]
+    names = ("Red", "Blue", "Green", "Yellow")
+    game["metadata"].setdefault("gametype_settings", {}).update(
+        teams_enabled=bool(scores), team_count=len(scores),
+    )
+    previous = {team["team_index"]: team for team in previous_teams}
+    teams = []
+    for index, score in enumerate(scores):
+        team = copy.deepcopy(previous.get(index, {}))
+        team.update(team_index=index, team_name=names[index], score=score)
+        team.setdefault("raw_stats", {"player_count": 0, "kills": 0, "deaths": 0})
+        teams.append(team)
+    for player in participants:
+        index = player.get("team_index")
+        if scores and index in range(len(scores)):
+            player["team_name"] = names[index]
+    ranked = sorted((i for i in range(len(scores)) if active & (1 << i)),
+                    key=scores.__getitem__, reverse=True)
+    game["winning_team_index"] = ranked[0] if ranked and (
+        len(ranked) == 1 or scores[ranked[0]] != scores[ranked[1]]
+    ) else None
+    return teams
 
 
 def adapt_parsed_replay(parsed: Any, *, report: dict, encoding: dict) -> Any:
@@ -267,12 +293,17 @@ def adapt_parsed_replay(parsed: Any, *, report: dict, encoding: dict) -> Any:
             player["service_tag"] = None
             player["metadata"]["name_status"] = "unknown"
     game = copy.deepcopy(parsed.game)
+    team_changes = {}
+    if report["engine_profile"] == "h1-performance-beta9-p9871-wasm-v1":
+        team_changes["team_stats"] = _simulated_team_results(
+            game, participants, parsed.team_stats, report["team_results"],
+        )
     binding = report.get("map_binding")
     if binding:
         recorded_size = report["envelope"]["map_bytes"]
         resolved_size = binding.get("size_bytes")
         missing_size = (
-            report["engine_profile"] in ("h1-performance-beta5-p9818-wasm-v1", "h1-performance-beta6-p9839-wasm-v1", "h1-performance-beta7-p9844-wasm-v1", "h1-performance-beta8-p9848-wasm-v1")
+            report["engine_profile"] in ("h1-performance-beta5-p9818-wasm-v1", "h1-performance-beta6-p9839-wasm-v1", "h1-performance-beta7-p9844-wasm-v1", "h1-performance-beta8-p9848-wasm-v1", "h1-performance-beta9-p9871-wasm-v1")
             and type(recorded_size) is int and recorded_size == 0
         )
         if (
@@ -348,5 +379,5 @@ def adapt_parsed_replay(parsed: Any, *, report: dict, encoding: dict) -> Any:
                 if key in counters
             }
     return replace(
-        parsed, participants=participants, game=game, facts=facts, metadata=metadata
+        parsed, participants=participants, game=game, facts=facts, metadata=metadata, **team_changes
     )

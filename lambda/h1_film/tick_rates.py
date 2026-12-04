@@ -2,7 +2,7 @@
 
 TICK_RATE_EXPORTER = 40
 TICK_RATE_CONTRACT = "halospawns.h1TickRates.v1"
-SWITCHABLE_PROTOCOLS = frozenset((9803, 9818, 9839, 9844, 9848))
+SWITCHABLE_PROTOCOLS = frozenset((9803, 9818, 9839, 9844, 9848, 9871))
 
 
 def supported_tick_rates(profile):

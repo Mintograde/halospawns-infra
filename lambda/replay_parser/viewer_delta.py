@@ -24,6 +24,8 @@ VIEWER_ARTIFACT_KIND = "viewer_replay_delta"
 VIEWER_DELTA_FORMAT = "halospawns.viewerReplayDelta.v1"
 VIEWER_CONTAINER_VERSION = 1
 VIEWER_CONTRACT_PINS = {
+    17: ("ced7929843dde0d07cc8bbb339b6ac5512b59703c3f6db24b36c39752df6cece", "e63b3096ded091ac986eea1816102d8277876e68c6932bc0ef0b2dcd01be8275"),
+    16: ("a705bdc598e31ac810d8ffe7ad97413c1b5f32b00854606f1025538066623424", "2ad66fdc01be86e3dcce776dc2b267ea1e7cdda418ce4e6a38404a6c61760967"),
     15: ("c2f74d10fd84dec79d786d4fed9239c69795dc735b8ad97f5f4edc3be0f7d261", "4dd74b0033a9f7645cdd3ff49d4813ef2838735b91a9d6878e64b88c98387e43"),
     14: ("55639f911e42f0c150f3967e57369df99ade1ce370f47c69f567aca40abefc27", "c826f120944c321877296fe1e4fed8e692b447eb958f697875206570db2c7e6c"),
     13: ("bd69a27d859c42a54d03e6c42c766dc3000e43b32029f3637d6cb759771ce0d6", "44d446066ad6701a79805a5fc314ac336ccdbac34d2d8d53f609d65a978d28f4"),
@@ -161,6 +163,8 @@ class PinnedViewerContract:
 
     @property
     def encoding_sha256(self) -> str:
+        if self.revision == 16:
+            return "92c84273dd774233ab742662384ec706cc0596bb917d5e7f19f1af240cdec715"
         if self.revision == 15:
             return "37663b3b4fa91ef0d4b0a499053f498af9145fb3aac118864a0a9ded3cf9e164"
         if self.revision == 14:
@@ -181,7 +185,7 @@ class PinnedViewerContract:
             return VIEWER_PARTIAL_MATCH_ENCODING_SHA256
         if self.revision == 6:
             return VIEWER_MATCH_ENCODING_SHA256
-        if self.revision == 5:
+        if self.revision in (5, 17):
             return VIEWER_POSE_16_ENCODING_SHA256
         return VIEWER_POSE_ENCODING_SHA256 if self.revision == 4 else VIEWER_ENCODING_SHA256
 
@@ -349,12 +353,12 @@ def _load_pinned_contract(revision: int) -> PinnedViewerContract:
         "media_type": VIEWER_MEDIA_TYPE,
         "outer_compression": VIEWER_OUTER_COMPRESSION,
     }
-    if revision in (4, 5):
+    if revision in (4, 5, 17):
         expected_supported_encoding.update(
             format="halospawns.viewerReplayDelta.v2", container_version=2,
-            encoding_sha256=VIEWER_POSE_16_ENCODING_SHA256 if revision == 5 else VIEWER_POSE_ENCODING_SHA256,
+            encoding_sha256=VIEWER_POSE_16_ENCODING_SHA256 if revision in (5, 17) else VIEWER_POSE_ENCODING_SHA256,
         )
-    if revision in (6, 7, 8, 9, 10, 11, 12, 13, 14, 15):
+    if revision in (6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16):
         expected_supported_encoding.update(
             format=f"halospawns.h1MatchReplay.v{revision - 5}", container_version=revision - 5,
             encoding_sha256={6: VIEWER_MATCH_ENCODING_SHA256, 7: VIEWER_PARTIAL_MATCH_ENCODING_SHA256,
@@ -365,6 +369,7 @@ def _load_pinned_contract(revision: int) -> PinnedViewerContract:
                              12: VIEWER_LARGE_MATCH_ENCODING_SHA256,
                              13: VIEWER_BETA8_MATCH_ENCODING_SHA256,
                              14: "2949fa348e086bc65f8e155c0b9a5953be6b4386b29e4f59481c846784355764",
+                             16: "92c84273dd774233ab742662384ec706cc0596bb917d5e7f19f1af240cdec715",
                              15: "37663b3b4fa91ef0d4b0a499053f498af9145fb3aac118864a0a9ded3cf9e164"}[revision],
         )
     if {
@@ -377,7 +382,7 @@ def _load_pinned_contract(revision: int) -> PinnedViewerContract:
         raise ViewerDeltaError("Pinned viewer delta encoding hash mismatch")
     if manifest_hash != manifest_pin:
         raise ViewerDeltaError("Pinned viewer manifest schema hash mismatch")
-    if revision in (6, 7, 8, 9, 10, 11, 12, 13, 14, 15):
+    if revision in (6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16):
         return PinnedViewerContract(projection, schema, encoding, manifest_schema)
     runtime_encoding = {
         "media_type": encoding.get("media_type"),
@@ -465,7 +470,7 @@ def _load_pinned_contract(revision: int) -> PinnedViewerContract:
             },
         },
     }
-    if revision in (4, 5):
+    if revision in (4, 5, 17):
         expected_runtime_encoding["container"].update(magic_ascii="HSRDC002", version=2)
         expected_runtime_encoding["container"]["manifest_compression"]["level"] = 6
         expected_runtime_encoding["chunk"].update(
@@ -2101,7 +2106,7 @@ def _native_chunk_manifests(parts: ViewerParts) -> list[dict[str, Any]] | None:
                 "rawBytes": chunk.raw_bytes,
                 "compressedBytes": chunk.compressed_bytes,
                 "compressedSha256": chunk.compressed_sha256,
-                ("rawSha256" if parts.profile_revision in (4, 5) else "tickSha256"): chunk.tick_sha256,
+                ("rawSha256" if parts.profile_revision in (4, 5, 17) else "tickSha256"): chunk.tick_sha256,
             }
         )
         offset += chunk.compressed_bytes
@@ -2264,7 +2269,7 @@ def assemble_viewer_container(
             recorded_at=recorded_at,
         )
     compression_started = time.perf_counter()
-    if parts.profile_revision in (4, 5):
+    if parts.profile_revision in (4, 5, 17):
         raise ViewerDeltaError("Pose revision requires verified H1 native parts")
     compressor = zstandard.ZstdCompressor(
         level=19,

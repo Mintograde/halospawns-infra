@@ -174,6 +174,26 @@
       "projection_file": "frontend-default.v15.projection.json",
       "manifest_schema_sha256": "4dd74b0033a9f7645cdd3ff49d4813ef2838735b91a9d6878e64b88c98387e43",
       "status": "supported"
+    },
+    {
+      "schema": "halospawns.viewerReplay.v1",
+      "profile": "frontend-default",
+      "profile_revision": 16,
+      "projection_sha256": "a705bdc598e31ac810d8ffe7ad97413c1b5f32b00854606f1025538066623424",
+      "schema_file": "halospawns.viewerReplay.v1.frontend-default.v16.schema.json",
+      "projection_file": "frontend-default.v16.projection.json",
+      "manifest_schema_sha256": "2ad66fdc01be86e3dcce776dc2b267ea1e7cdda418ce4e6a38404a6c61760967",
+      "status": "supported"
+    },
+    {
+      "schema": "halospawns.viewerReplay.v1",
+      "profile": "frontend-default",
+      "profile_revision": 17,
+      "projection_sha256": "ced7929843dde0d07cc8bbb339b6ac5512b59703c3f6db24b36c39752df6cece",
+      "schema_file": "halospawns.viewerReplay.v1.frontend-default.v17.schema.json",
+      "projection_file": "frontend-default.v17.projection.json",
+      "manifest_schema_sha256": "e63b3096ded091ac986eea1816102d8277876e68c6932bc0ef0b2dcd01be8275",
+      "status": "supported"
     }
   ],
   "supported_encodings": [
@@ -353,6 +373,30 @@
       "manifest_schema_sha256": "4dd74b0033a9f7645cdd3ff49d4813ef2838735b91a9d6878e64b88c98387e43",
       "encoding_file": "h1-match-replay.v10.encoding.json",
       "encoding_sha256": "37663b3b4fa91ef0d4b0a499053f498af9145fb3aac118864a0a9ded3cf9e164",
+      "media_type": "application/vnd.halospawns.replay-delta",
+      "outer_compression": "identity",
+      "status": "supported"
+    },
+    {
+      "artifact_kind": "viewer_replay_delta",
+      "format": "halospawns.viewerReplayDelta.v2",
+      "container_version": 2,
+      "manifest_schema_file": "halospawns.viewerReplayDelta.v2.frontend-default.v17.manifest.schema.json",
+      "manifest_schema_sha256": "e63b3096ded091ac986eea1816102d8277876e68c6932bc0ef0b2dcd01be8275",
+      "encoding_file": "viewer-delta.v2.16-players.encoding.json",
+      "encoding_sha256": "5518df313953e7158cd66afc04e7ef6345bec94f9ea05bfeabe4d83d6524a723",
+      "media_type": "application/vnd.halospawns.replay-delta",
+      "outer_compression": "identity",
+      "status": "supported"
+    },
+    {
+      "artifact_kind": "viewer_replay_delta",
+      "format": "halospawns.h1MatchReplay.v11",
+      "container_version": 11,
+      "manifest_schema_file": "halospawns.h1MatchReplay.v11.manifest.schema.json",
+      "manifest_schema_sha256": "2ad66fdc01be86e3dcce776dc2b267ea1e7cdda418ce4e6a38404a6c61760967",
+      "encoding_file": "h1-match-replay.v11.encoding.json",
+      "encoding_sha256": "92c84273dd774233ab742662384ec706cc0596bb917d5e7f19f1af240cdec715",
       "media_type": "application/vnd.halospawns.replay-delta",
       "outer_compression": "identity",
       "status": "supported"

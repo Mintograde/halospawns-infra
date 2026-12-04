@@ -1117,7 +1117,7 @@ impl StreamingExport {
             chunk: None,
             poses: None,
             pose_duration: Duration::ZERO,
-            pose_codec: (4..=5).contains(&projection()?.revision),
+            pose_codec: pose_world_revision(projection()?.revision),
             chunk_ticks: 0,
             expected,
             spare: Value::Null,
@@ -1725,7 +1725,7 @@ fn scan_at_rate(path: &Path, stride: usize, source_rate: u32) -> Result<Scan, Bo
             .as_u64()
             .ok_or("missing revision")?,
     )?;
-    if pose_codec != (4..=5).contains(&revision) {
+    if pose_codec != pose_world_revision(revision) {
         return Err("container/contract version mismatch".into());
     }
     let selected_projection = Projection::load_revision(revision)?;

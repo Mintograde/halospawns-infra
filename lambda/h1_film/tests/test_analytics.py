@@ -16,6 +16,26 @@ PROFILE = next(iter(load_registry().values()))
 
 
 class H1ProductTests(unittest.TestCase):
+    def test_beta9_team_results_use_native_scores_and_occupied_teams(self):
+        game = {"metadata": {}}
+        players = [{"team_index": 0}, {"team_index": 2}]
+        previous = [{"team_index": 2, "raw_stats": {"player_count": 1}}]
+        for scores, winner in (([-3, 0, -1, 0], 2), ([4, 0, 4, 0], None)):
+            with self.subTest(scores=scores):
+                teams = h1_film._simulated_team_results(
+                    game, players, previous, {"team_scores": scores, "active_team_mask": 0b0101},
+                )
+                self.assertEqual(game["winning_team_index"], winner)
+                self.assertEqual(game["metadata"]["gametype_settings"], {"teams_enabled": True, "team_count": 4})
+                self.assertEqual([t["score"] for t in teams], scores)
+                self.assertEqual([t["team_name"] for t in teams], ["Red", "Blue", "Green", "Yellow"])
+                self.assertEqual([p["team_name"] for p in players], ["Red", "Green"])
+                self.assertEqual(teams[2]["raw_stats"], {"player_count": 1})
+                self.assertEqual(teams[3]["raw_stats"]["player_count"], 0)
+        self.assertEqual(h1_film._simulated_team_results(game, [], [], {"team_scores": [], "active_team_mask": 0}), [])
+        self.assertEqual(game["metadata"]["gametype_settings"], {"teams_enabled": False, "team_count": 0})
+        self.assertIsNone(game["winning_team_index"])
+
     def fixture(self, root):
         candidate = root / "candidate"
         candidate.mkdir()

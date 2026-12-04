@@ -10,6 +10,7 @@ import { verifyPlayback as verifyBeta3 } from '../runtime/adapters/film-v2-120.m
 import { verifyPlayback as verifyArena } from '../runtime/adapters/h1arena-v2-120.mjs';
 import { verifyPlayback as verifyBeta5 } from '../runtime/adapters/beta5-v2-120.mjs';
 import { verifyPlayback as verifyBeta4 } from '../runtime/adapters/beta4-v2-120.mjs';
+import { verifyPlayback as verifyBeta9, readTeamResults } from '../runtime/adapters/beta9-v3-120.mjs';
 import { verifyPlayback as verifyBeta6 } from '../runtime/adapters/beta6-v3-120.mjs';
 import { hashCanonicalStream } from './canonical-transport.mjs';
 
@@ -51,12 +52,14 @@ async function replay(kind, cwd, envelope) {
     closeSync(log);
     if (output !== undefined) closeSync(output);
   }
-  const verify = [9839,9844,9848].includes(envelope.protocol_revision) ? verifyBeta6 : envelope.protocol_revision === 9818 ? verifyBeta5
+  const verify = envelope.protocol_revision === 9871 ? verifyBeta9 : [9839,9844,9848].includes(envelope.protocol_revision) ? verifyBeta6 : envelope.protocol_revision === 9818 ? verifyBeta5
     : envelope.protocol_revision === 9803 ? verifyBeta4
     : envelope.protocol_revision === 9111 ? verifyArena : verifyBeta3;
-  verify(await readFile(logPath, 'utf8'), envelope);
+  const playbackLog = await readFile(logPath, 'utf8');
+  verify(playbackLog, envelope);
   if (!values['compare-base-export']) {
     const result = { sha256: await sha256(stream), bytes: (await stat(stream)).size };
+    if (envelope.protocol_revision === 9871) result.teams = readTeamResults(playbackLog);
     if (values['discard-stream']) await unlink(stream);
     return result;
   }
@@ -70,7 +73,7 @@ async function replay(kind, cwd, envelope) {
 
 const results = [];
 for (const [index, input] of positionals.entries()) {
-  const film = resolve(input), envelope = await readEnvelope(film);
+  const film = resolve(input), envelope = await readEnvelope(film, {allowClientView: true});
   const cwd = join(values.output, String(index));
   await mkdir(join(cwd, 'maps'), { recursive: true });
   await copyFile(film, join(cwd, 'input.h1film'));

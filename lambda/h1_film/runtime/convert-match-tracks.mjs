@@ -101,7 +101,7 @@ export async function convertMatchTrack(stage,values,report,convertFilm,deadline
     return {...track,status:'unavailable',failure:unsupported};
   }
   const options={...values,film,verifiedClientHost,inspectedClient:{envelope,filmHash},analytics:false,reference:undefined,'engine-root':undefined,
-    'client-view':true,'embedded-match':true,'trusted-local':true,'skip-readback':true,'source-viewer-only':true,'analytics-revision':'2','viewer-revision':'5'};
+    'client-view':true,'embedded-match':true,'trusted-local':true,'skip-readback':true,'source-viewer-only':true,'analytics-revision':'2','viewer-revision':report.engine_profile==='h1-performance-beta9-p9871-wasm-v1'?'17':'5'};
   let converted, directory=id;
   try { converted=await convertFilm({...options,output:join(stage,id),timeout:String(remaining)});
   } catch(error) {

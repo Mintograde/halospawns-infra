@@ -7,6 +7,7 @@ const layouts=new Map([
   [9839,{size:13828,pistol:13196,sniper:13212}],
   [9844,{size:13860,pistol:13228,sniper:13244}],
   [9848,{size:13888,pistol:13232,sniper:13248}],
+  [9871,{recordedSize:13620,pistol:13492,sniper:13508}],
 ]);
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 export const recoveryEntryId=id=>`${id}/verification/pov-recovery-v1`;
@@ -22,8 +23,16 @@ function ownName(bytes,player) {
   return roster.toString('utf16le',start,start+24).split('\0')[0]||null;
 }
 function angles(bytes,layout) {
-  const options=section(bytes,72);
-  if(options?.length!==layout.size)return null;
+  let options;
+  if(layout.recordedSize) {
+    const offset=bytes.readUInt32LE(72), size=bytes.readUInt32LE(16);
+    if(!offset||![layout.recordedSize,layout.recordedSize+4].includes(size)
+      ||offset+size>bytes.length)return null;
+    options=bytes.subarray(offset,offset+size);
+  } else {
+    options=section(bytes,72);
+    if(options?.length!==layout.size)return null;
+  }
   const pair=[options.readFloatLE(layout.pistol),options.readFloatLE(layout.sniper)];
   return pair.every(v=>v===-1||Number.isFinite(v)&&v>=0&&v<=360)?pair:null;
 }

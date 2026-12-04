@@ -1,4 +1,8 @@
 /* Completed simulation state only: no render updates, RNG calls or world writes. */
+#ifndef H1_EXPORT_LOCAL_PLAYERS
+#define H1_EXPORT_LOCAL_PLAYERS 4
+#endif
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
@@ -231,7 +235,7 @@ static void player(int slot, const player_datum *p)
             hs_end();
         }
     }
-    if (first_person_weapons && p->local_player_index >= 0 && p->local_player_index < 4) {
+    if (first_person_weapons && p->local_player_index >= 0 && p->local_player_index < H1_EXPORT_LOCAL_PLAYERS) {
         const first_person_weapon *fp = &first_person_weapons[p->local_player_index];
         hs_begin("first_person_weapon", 1);
         reference("weapon_object", fp->weapon_index);

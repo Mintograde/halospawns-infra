@@ -176,31 +176,38 @@ async function inspectNetwork(file, offset, size, firstTick, ticks, players, loc
     }
   }
   if(recoveryContext.botAwareHost)host=classifyNetworkHost({players,localPlayers,initialDropMask,observedRemoteMask,
-    firstTick,initialRosterChanged,initialMaskChanged,rosterEvidence:recoveryContext.rosterEvidence});
+    firstTick,initialRosterChanged,initialMaskChanged,maxSeats:recoveryContext.maxSeats,rosterEvidence:recoveryContext.rosterEvidence});
   return { records: count, applications, blocks: words[6], participant_count: players + joined.size,
     max_player_slot: maxPlayerSlot, ...(host ? { host } : {}), ...(roster_recovery ? {roster_recovery} : {}) };
 }
 
-export async function readEnvelope(path, {allowClientView = false,botAwareHost = false, allowCappedClientNetwork = false,
+export const readEnvelope = (path, options) => readPerformanceEnvelope(path, 9848, options);
+
+export async function readPerformanceEnvelope(path, protocol, {allowClientView = false,botAwareHost = false, allowCappedClientNetwork = false,
   allowTextClientSettings = false, textClientSettingsRate = allowTextClientSettings ? 120 : undefined,
   allowMissingTextSettingsId = false, observeTickBlock, observeRecord} = {}) {
+  const beta9 = protocol === 9871;
+  assert.ok(beta9 || protocol === 9848, 'Unsupported Performance Build protocol');
+  const maxSeats = beta9 ? 8 : 4;
+  const optionsSize = beta9 ? 13620 : 13360;
+  const variantSize = beta9 ? 468 : 440;
   const file = await open(path, 'r');
   try {
     const { size } = await file.stat();
     assert.ok(size >= 504 && size <= 512 * 1024 * 1024, 'Invalid film size');
     const head = await readBlock(file, 0, 504);
     const words = Array.from({ length: 32 }, (_, index) => head.readUInt32LE(index * 4));
-    assert.ok(words[0] === 0x314d4c46 && words[1] === 3 && words[2] === 9848 && [30,120].includes(words[3]) && words[5] === 32
-      && words[6] === 4 && [504,536].includes(words[16]), 'Unsupported beta8 film layout');
-    assert.ok(words[11] > 0 && words[11] <= 432000 && words[25] > 0 && words[25] <= 4, 'Invalid tick or seat count');
+    assert.ok(words[0] === 0x314d4c46 && words[1] === 3 && words[2] === protocol && [30,120].includes(words[3]) && words[5] === 32
+      && words[6] === maxSeats && [504,536].includes(words[16]), 'Unsupported film layout');
+    assert.ok(words[11] > 0 && words[11] <= 432000 && words[25] > 0 && words[25] <= maxSeats, 'Invalid tick or seat count');
     const flags = words[7], network = Boolean(flags & 2), universal = Boolean(flags & 8);
     const clientView = Boolean(flags & 64);
-    const textSettings = allowClientView && clientView && words[3] === textClientSettingsRate
+    const textSettings = !beta9 && allowClientView && clientView && words[3] === textClientSettingsRate
       && words[4] === 13368 && words[22] === 440 && words[24] > 0 && words[24] <= 1024 * 1024
       && (head.readBigUInt64LE(488) !== 0n || allowMissingTextSettingsId) && head.subarray(384,448).every(byte => byte === 0);
-    assert.ok(textSettings || [13360, 13364].includes(words[4]), 'Unsupported Beta 8 options layout');
+    assert.ok(textSettings || [optionsSize, optionsSize + 4].includes(words[4]), 'Unsupported Performance Build options layout');
     // Beta 8 writes MAP_SOURCE even for a local map with no Workshop identity.
-    assert.equal(flags & ~((allowClientView ? 123 : 59) | 128), 0, 'Unknown film flags');
+    assert.equal(flags & ~((allowClientView ? 123 : 59) | (beta9 ? 0x3f80 : 128)), 0, 'Unknown film flags');
     assert.ok(!clientView || network && universal, 'Client view requires UNIVERSAL networking');
     assert.equal(network, universal, 'Network film requires UNIVERSAL world changes');
     let players = network ? words[31] & 255 : words[25];
@@ -274,8 +281,8 @@ export async function readEnvelope(path, {allowClientView = false,botAwareHost =
     if (textSettings) {
       configuredBots = Number(declaredBots);
       assert.ok(Number.isInteger(configuredBots) && configuredBots >= 0 && configuredBots <= 11, 'Invalid Beta 8 bot roster');
-    } else if (words[4] === 13364) {
-      configuredBots = (await readBlock(file, words[18] + 13360, 4)).readUInt32LE(0);
+    } else if (words[4] === optionsSize + 4) {
+      configuredBots = (await readBlock(file, words[18] + optionsSize, 4)).readUInt32LE(0);
       assert.ok(configuredBots > 0 && configuredBots <= 11 && (network || players + configuredBots <= 12),
         'Invalid Beta 8 bot roster');
     }
@@ -285,7 +292,7 @@ export async function readEnvelope(path, {allowClientView = false,botAwareHost =
     if (configuredBots) {
       assert.match(botSettings.get('bot_skill') ?? '', /^[0-4]$/, 'Invalid Beta 8 bot skill');
       const teams = (botSettings.get('bot_teams') ?? '').split(',').map(team => team.trim());
-      assert.ok(teams.length <= 11 && teams.every(team => /^(auto|0|1)$/i.test(team)), 'Invalid Beta 8 bot teams');
+      assert.ok(teams.length <= 11 && teams.every(team => (beta9 ? /^(auto|[0-3])$/i : /^(auto|[01])$/i).test(team)), 'Invalid Beta 8 bot teams');
       players += bots;
     }
     const text = (start, stop) => head.subarray(start, stop).toString('utf8').split('\0')[0];
@@ -293,7 +300,7 @@ export async function readEnvelope(path, {allowClientView = false,botAwareHost =
     assert.match(map, /^[a-zA-Z0-9_-]+$/, 'Invalid map name');
     assert.equal(Boolean(netSize), universal, 'FNET section and film flags disagree');
     // Beta 8 inserted flag/ball reset settings: teamplay is 19 and fireteams 25.
-    const variant = words[22] === 440 ? await readBlock(file,words[21],440) : undefined;
+    const variant = words[22] === variantSize ? await readBlock(file,words[21],variantSize) : undefined;
     let rosterEvidence;
     if(botAwareHost&&network&&!clientView) {
       const limit=Math.min(size,...spans.map(span=>span[0]).filter(offset=>offset>=end),
@@ -304,7 +311,7 @@ export async function readEnvelope(path, {allowClientView = false,botAwareHost =
         firstHash:firstSample.readBigUInt64LE(8),players});
     }
     const net = universal ? await inspectNetwork(file, netOffset, netSize, words[10], words[11], players, words[25], {
-      botAwareHost,allowCappedClientNetwork,rosterEvidence,teams:words[30],namesSize,ffa:Boolean(variant && variant.readInt32LE(128+19*4) === 0
+      botAwareHost,allowCappedClientNetwork,rosterEvidence,maxSeats:4,teams:words[30],namesSize,ffa:Boolean(variant && variant.readInt32LE(128+19*4) === 0
         && variant.readInt32LE(128+25*4) === 0 && head.readUInt32LE(472) === 0),
     }, clientView, observeRecord) : undefined;
     if (net?.roster_recovery) players = net.roster_recovery.initial_player_count;

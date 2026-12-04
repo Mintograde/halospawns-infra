@@ -698,7 +698,7 @@ fn encode(request_path: &Path, directory: &Path) -> Result<(), Box<dyn Error>> {
             .ok_or("pistol counters require native analytics")?["pistol_accuracy"] = pistol;
     }
     let report = json!({"schema":"halospawns.h1FilmEncoding.v1", "source_ticks":count,
-        "verification":{"mode":if (4..=5).contains(&request.viewer_profile_revision) { "inline-bounded-poses" } else { "inline-lossless" }, (source_key):count,
+        "verification":{"mode":if matches!(request.viewer_profile_revision, 4 | 5 | 17) { "inline-bounded-poses" } else { "inline-lossless" }, (source_key):count,
             "30hz":low.as_ref().map(|_| sampling::sample_count(count, stride))},
         "export_contract":request.export_contract, "transport_contract":request.transport_contract,
         "analytics":analytics, "analytics_revision":request.analytics_revision,

@@ -69,7 +69,6 @@ async function convertAttempt(options, opening) {
     assert.ok(values['trusted-local'], 'Client view requires trusted worker input');
     assert.ok(values['source-viewer-only'] && !values.analytics && analyticsRevision === 2,
       'Client view is a viewer-only track; authoritative analytics are host-owned');
-    assert.equal(Number(values['viewer-revision']),5,'Client view requires viewer revision 5');
   }
   const envelopeOptions={allowClientView:Boolean(values['client-view']),
     allowMissingTextSettingsId:Boolean(values.verifiedClientHost?.match_check),
@@ -102,16 +101,19 @@ async function convertAttempt(options, opening) {
   const profile = selectExporter(selectProfile(envelope, profiles, buildMatching, playback),
     playback.exporterRevision, exporters);
   const adapter = adapterFor(profile);
+  if (values['client-view']) {
+    assert.equal(Number(values['viewer-revision']), profile.port === 'beta9' ? 17 : 5, 'Client view requires its source-bound world revision');
+  }
   assert.ok(envelope.tick_rate === 120 || profile.exporter_revision >= TICK_RATE_EXPORTER,
     'Recorded tick rate requires exporter 40 or later');
   const sourceKey = sourceRateKey(envelope.tick_rate), sourceName = sourceReplayName(envelope.tick_rate);
   const stride = analyticsStride(envelope.tick_rate);
-  if(values['client-view']) assert.ok(['beta5','beta6','beta7','beta8'].includes(profile.port)&&profile.exporter_revision>=13,
+  if(values['client-view']) assert.ok(['beta5','beta6','beta7','beta8', 'beta9'].includes(profile.port)&&profile.exporter_revision>=13,
     'Client view requires a new candidate exporter pin');
   const registry = JSON.parse(await readFile(values['candidate-registry'] || new URL('../profiles/registry.json', import.meta.url), 'utf8'));
   const clientRecipes = registry.processing?.client_view_recipes?.[profile.id] ?? [];
   const shooterEvidence=values.shooterEvidence===true && profile.port==='beta5' && profile.exporter_revision>=43;
-  if (values['client-view'] && !shooterEvidence && !values['candidate-registry'] && !(['beta6','beta7','beta8'].includes(profile.port)&&values['embedded-match'])) {
+  if (values['client-view'] && !shooterEvidence && !values['candidate-registry'] && !(['beta6','beta7','beta8', 'beta9'].includes(profile.port)&&values['embedded-match'])) {
     assert.ok(clientRecipes.some(r => r.exporter_revision === profile.exporter_revision && r.analytics_revision === analyticsRevision
       && r.viewer_revision === 5 && r.max_players >= envelope.players), 'Unregistered client-view recipe');
   } else if (!values['client-view']) {
@@ -136,7 +138,7 @@ async function convertAttempt(options, opening) {
   assert.ok((await stat(values.film)).size <= 512 * 1024 * 1024);
   const map = join(values.assets, 'maps', native.envelope.map + '.map');
   const actualMapSize = (await stat(map)).size;
-  const missingMapSize = ['h1-performance-beta5-p9818-wasm-v1', 'h1-performance-beta6-p9839-wasm-v1', 'h1-performance-beta7-p9844-wasm-v1', 'h1-performance-beta8-p9848-wasm-v1'].includes(profile.id) && envelope.map_bytes === 0;
+  const missingMapSize = ['h1-performance-beta5-p9818-wasm-v1', 'h1-performance-beta6-p9839-wasm-v1', 'h1-performance-beta7-p9844-wasm-v1', 'h1-performance-beta8-p9848-wasm-v1', 'h1-performance-beta9-p9871-wasm-v1'].includes(profile.id) && envelope.map_bytes === 0;
   if (missingMapSize) assert.ok(values['map-catalog'], 'Missing recorded size requires a reviewed map catalog');
   else assert.equal(actualMapSize, native.envelope.map_bytes, 'Map size differs from recorded cache');
   const [filmHash, mapHash] = await Promise.all([sha256(values.film), sha256(map)]);
@@ -168,7 +170,7 @@ async function convertAttempt(options, opening) {
   let playbackFilm='input.h1film';
   let verifyHostFirst = false;
   let preparedMatch;
-  if(['beta6','beta7','beta8'].includes(profile.port)&&!values['client-view']) {
+  if(['beta6','beta7','beta8', 'beta9'].includes(profile.port)&&!values['client-view']) {
     const bytes=await readFile(join(work,playbackFilm));
     if(bytes.readUInt32LE(64)===536) {
       const match=inspectMatchFilm(bytes,matchFilmPolicy(profile.exporter_revision));
@@ -195,10 +197,11 @@ async function convertAttempt(options, opening) {
   request.analytics_revision = analyticsRevision;
   request.combat_network_recording = Boolean(envelope.network?.records);
   request.viewer_profile_revision = Number(values['viewer-revision'] ?? 4);
-  assert.ok([1, 2, 3, 4, 5].includes(request.viewer_profile_revision), 'Unsupported viewer revision');
+  assert.ok([1, 2, 3, 4, 5].includes(request.viewer_profile_revision)
+    || (profile.port === 'beta9' && request.viewer_profile_revision === 17), 'Unsupported viewer revision');
   request.source_viewer_only = Boolean(values['source-viewer-only']);
   request.sniper_evidence = profile.exporter_revision >= 42;
-  const matchEngine = ['beta6','beta7','beta8'].includes(profile.port);
+  const matchEngine = ['beta6','beta7','beta8', 'beta9'].includes(profile.port);
   if (matchEngine ? profile.exporter_revision >= 52 : !values['client-view'] && profile.exporter_revision >= 45) {
     request.compact_world = true;
   }
@@ -206,7 +209,7 @@ async function convertAttempt(options, opening) {
   request.incremental_state = !values['generic-state'];
   request.typed_poses = !values['generic-poses'];
   request.verify_incremental_state = Boolean(values['verify-incremental-state']);
-  request.client_roster_evidence = ['beta6','beta7','beta8'].includes(profile.port) && profile.exporter_revision>=18
+  request.client_roster_evidence = ['beta6','beta7','beta8', 'beta9'].includes(profile.port) && profile.exporter_revision>=18
     && values['embedded-match']===true && values['client-view']===true;
   assert.ok(!request.verify_incremental_state || request.incremental_state,
     '--verify-incremental-state requires incremental state');
@@ -316,7 +319,7 @@ async function convertAttempt(options, opening) {
       { cwd: work, env: environment, windowsHide: true, stdio: ['ignore', engineLog, engineLog, encoder.stdin] });
     const simulated = completion(engine);
     if (values['overlap-host'] && (!verifyHostFirst || values['world-socket'])
-        && ['beta6','beta7','beta8'].includes(profile.port) && !values['client-view']) {
+        && ['beta6','beta7','beta8', 'beta9'].includes(profile.port) && !values['client-view']) {
       // Every view uses its own work directory and verified engine/map/source pins.
       // Capture failures immediately, but do not publish until host and clients pass.
       matchConversion = convertMatchTracks(stage, {...values, hostReady:hostPlayback.promise}, report, convertFilm, started + timeout, preparedMatch)
@@ -354,11 +357,12 @@ async function convertAttempt(options, opening) {
     assert.equal(playedMapHash, native.provenance.map_sha256);
     try { report.simulation = adapter.verifyPlayback(log, native.envelope); }
     catch (error) {
-      const failure = ['beta6','beta7','beta8'].includes(profile.port) && profile.exporter_revision>=16
+      const failure = ['beta6','beta7','beta8', 'beta9'].includes(profile.port) && profile.exporter_revision>=16
         && values['embedded-match'] && values['client-view'] && completedClientDesync(log,native.envelope);
       if (failure) throw new ClientDesync(failure,error);
       throw error;
     }
+    if (adapter.readTeamResults) report.team_results = adapter.readTeamResults(log);
     if (opening) report.opening_inventory_recovery=verifyOpening(log,opening);
     hostPlayback.resolve(true);
     if (values.povRecovery) report.pov_recovery=finishPovRecovery(log,values.povRecovery);
@@ -369,7 +373,7 @@ async function convertAttempt(options, opening) {
       ? JSON.parse(await readFile(encodingPath,'utf8')) : null;
     if (analyticsRevision === 5) {
       const gameplayStarted = performance.now();
-      assert.ok(['beta5','beta6','beta7','beta8'].includes(profile.port) && profile.exporter_revision >= 19,
+      assert.ok(['beta5','beta6','beta7','beta8', 'beta9'].includes(profile.port) && profile.exporter_revision >= 19,
         'Gameplay metrics require a registered gameplay exporter');
       encoding.native_analytics.gameplay = await buildGameplayMetrics({film:values.film,
         evidence:join(stage,'candidate','gameplay.ndjson'),encoding,includeEstimates:profile.exporter_revision>=21,
@@ -401,7 +405,7 @@ async function convertAttempt(options, opening) {
       if (!values['source-viewer-only']) rates.push(['30hz', Math.ceil(native.envelope.ticks / stride)]);
       if (values['source-viewer-only']) {
         assert.equal(encoding['30hz'], null);
-        assert.deepEqual(encoding.verification, { mode: [4, 5].includes(request.viewer_profile_revision) ? 'inline-bounded-poses' : 'inline-lossless', [sourceKey]: native.envelope.ticks, '30hz': null });
+        assert.deepEqual(encoding.verification, { mode: [4, 5, 17].includes(request.viewer_profile_revision) ? 'inline-bounded-poses' : 'inline-lossless', [sourceKey]: native.envelope.ticks, '30hz': null });
       }
       for (const [rate, count] of rates) {
         const replay = join(stage, 'candidate', `replay.${rate}.hsrdc`);
@@ -453,7 +457,7 @@ async function convertAttempt(options, opening) {
           source_tick_count: native.envelope.ticks, source_tick_rate: profile.tick_rate,
         });
     }
-    if(['beta6','beta7','beta8'].includes(profile.port)&&!values['client-view']) {
+    if(['beta6','beta7','beta8', 'beta9'].includes(profile.port)&&!values['client-view']) {
       const matchStarted = performance.now();
       if (matchConversion) {
         const result = await matchConversion;
@@ -575,7 +579,7 @@ async function convertAttempt(options, opening) {
     report.error = error.message;
     report.wall_seconds = (performance.now() - started) / 1000;
     await save(join(stage, 'report.json'), report);
-    if (!expired && !opening && profile.port === 'beta8' && profile.exporter_revision >= OPENING_GRENADES_EXPORTER &&
+    if (!expired && !opening && ['beta8', 'beta9'].includes(profile.port) && profile.exporter_revision >= OPENING_GRENADES_EXPORTER &&
         values['trusted-local'] && !values['client-view'] && playbackFilm === 'authoritative.h1film' &&
         (report.engine_exit?.code !== 0 || !report.simulation)) {
       const log = await readFile(join(stage,'playback.log'),'utf8');

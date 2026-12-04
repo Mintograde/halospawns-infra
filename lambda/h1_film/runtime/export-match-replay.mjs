@@ -23,13 +23,14 @@ export async function exportMatchReplay({film,directory,hostWorld,hostWorldSha25
   const converted=JSON.parse(await readFile(join(directory,'match-tracks.json'),'utf8'));
   assert.equal(converted.source_film_sha256,match.sha256);
   assert.equal(converted.tracks.length,match.parts.length);
-  const partial=[7,8,9,10,11,12,13,14,15].includes(sourceContract.profile_revision);
+  const partial=[7,8,9,10,11,12,13,14,15,16].includes(sourceContract.profile_revision);
   const accountOptions={allowUnassignedPlayer:report.envelope.protocol_revision>=9844};
   assert.equal(report.exporter_revision>=16,partial,'Match policy differs from recipe');
   assert.equal(report.exporter_revision>=17,sourceContract.profile_revision>=8,'Match storage differs from recipe');
   assert.equal(report.exporter_revision>=18,sourceContract.profile_revision>=9,'Match roster policy differs from recipe');
   assert.equal(report.exporter_revision>=22,sourceContract.profile_revision>=10,'Match client build policy differs from recipe');
-  assert.equal(report.exporter_revision>=50,sourceContract.profile_revision===15,'Capped network policy differs from recipe');
+  assert.equal(report.engine_profile==='h1-performance-beta9-p9871-wasm-v1',sourceContract.profile_revision===16,'Beta 9 requires its match reader');
+  assert.equal(report.exporter_revision>=50,sourceContract.profile_revision>=15,'Capped network policy differs from recipe');
   if(sourceContract.profile_revision>=14) assert.ok(report.exporter_revision>=40,'Recorded rate requires exporter 40');
   else {
   assert.equal(report.engine_profile==='h1-performance-beta7-p9844-wasm-v1',[11,12].includes(sourceContract.profile_revision),'Match source differs from recipe');
@@ -43,6 +44,7 @@ export async function exportMatchReplay({film,directory,hostWorld,hostWorldSha25
   // of intermediate data in memory instead of writing and rereading it.
   let bufferedBytes=0;
   const bufferLimit=128*1024*1024;
+  const worldRevision = sourceContract.profile_revision === 16 ? 17 : 5;
   const compact = sourceContract.profile_revision >= 8;
   async function add(id,kind,bytes,extra={}) {
     assert.ok(bytes.length>0);
@@ -108,7 +110,7 @@ export async function exportMatchReplay({film,directory,hostWorld,hostWorldSha25
     }
     const rawPad=section(bytes,104);
     if(rawPad) {
-      const pad=readRawPad(rawPad),{events,samples,...metadata}=pad;
+      const pad=readRawPad(rawPad, sourceContract.profile_revision === 16 ? 8 : 4),{events,samples,...metadata}=pad;
       track.pad={...metadata,original:await add(`${track.id}/recorded/pad`,'raw-pad',rawPad)};
       if(events.length)track.pad.events=await derivedBytes(`${track.id}/pad/events`,'raw-pad',events);
       if(samples.length)track.pad.samples=await derivedBytes(`${track.id}/pad/samples`,'raw-pad',samples);
@@ -127,7 +129,7 @@ export async function exportMatchReplay({film,directory,hostWorld,hostWorldSha25
   }
   const host={id:'host',role:'host',source_film_sha256:digest(raw.subarray(match.host_offset,match.host_offset+match.host_size)),
     ...(partial?{status:'available'}:{}),
-    frame_count:report.envelope.ticks,first_update:report.envelope.first_update,viewer_revision:5,
+    frame_count:report.envelope.ticks,first_update:report.envelope.first_update,viewer_revision:worldRevision,
     world:world('host/world',hostWorld,hostWorldSha256),verification:report.simulation};
   await recorded(host,raw.subarray(match.host_offset,match.host_offset+match.host_size));tracks.push(host);
   const hostAccountOffset=raw.readUInt32LE(match.host_offset+496),hostAccountSize=raw.readUInt32LE(match.host_offset+500);
@@ -185,7 +187,7 @@ export async function exportMatchReplay({film,directory,hostWorld,hostWorldSha25
     }
     const track={id:c.id,role:'client',source_film_sha256:c.source_film_sha256,frame_count:c.envelope.ticks,
       first_update:c.envelope.first_update,...(unavailable?{status:'unavailable',failure:c.failure}:
-        {...(partial?{status:'available'}:{}),viewer_revision:5,world:world(`${c.id}/world`,join(directory,c.world),c.world_sha256),verification:c.verification}),
+        {...(partial?{status:'available'}:{}),viewer_revision:worldRevision,world:world(`${c.id}/world`,join(directory,c.world),c.world_sha256),verification:c.verification}),
       recorded_own_player:part.player,ends_early:Boolean(part.flags&1),
       recorded_trust:{inputs:part.inputs_trust,messages:part.messages_trust,reason:part.reason},
       clocks:c.envelope.network.clocks,alignment:{method:'unavailable',reason:'client_account_not_recorded'}};

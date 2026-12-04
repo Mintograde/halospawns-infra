@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import {unpackMszip} from './adapters/beta5-v2-120.mjs';
 
 // Recorded controller samples, never reconstructed from simulated actions.
-export function readRawPad(section) {
+export function readRawPad(section, maxSeats = 4) {
   assert.ok(section.length>=64&&section.length<=128*1024*1024,'Invalid pad section size');
   const h=Array.from({length:16},(_,i)=>section.readUInt32LE(i*4));
   assert.ok([0x31444150,0x32444150,0x33444150].includes(h[0])&&h[1]===1&&h[2]===64,'Unsupported pad header');
   const [,version,header,seats,stride,count,first_update,flags,event_count,event_size,events_offset,entries_offset,pipeline_ticks,locals,raw_size,packed_size]=h;
-  assert.ok(seats>=1&&seats<=4&&stride===14&&count<=432000&&first_update<=0x7fffffff-count,'Invalid pad coverage');
+  assert.ok(seats>=1&&seats<=maxSeats&&stride===14&&count<=432000&&first_update<=0x7fffffff-count,'Invalid pad coverage');
   assert.ok(flags<=31&&event_count<=65536&&event_size===16&&events_offset===64
     &&entries_offset===64+event_count*16&&pipeline_ticks<=432000&&locals<=65535,'Invalid pad index');
   const expected=event_count*16+seats*stride*count;

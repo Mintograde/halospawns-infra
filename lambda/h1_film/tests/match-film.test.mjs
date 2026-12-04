@@ -3,8 +3,22 @@ import test from 'node:test';
 import {inspectMatchFilm,matchFilmPolicy,recordedMatchIdsCompatible} from '../runtime/match-film.mjs';
 import {fnv1a} from '../runtime/format3-codec.mjs';
 import {recordedGameplaySources} from '../runtime/gameplay-source.mjs';
+import {TABLES} from '../runtime/diagnostics-codec.mjs';
 
 const zero='0000000000000000',id='3454062d7bccf9cb',other='1234567890abcdef';
+test('Beta 9 retains an unassigned diagnostic account without attributing it to a player',()=>{
+  const host=fixture({protocol:9871}).subarray(536,1040);
+  const account=Buffer.alloc(160);
+  account.write('LDC1');account.writeUInt32LE(12,4);
+  account.writeUInt32LE(160,8);account.writeUInt32LE(14,20);account.writeInt32LE(-1,28);
+  [...TABLES.client,['packed',1]].forEach(([,stride],i)=>account.writeUInt32LE(stride,52+8*i));
+  host.writeUInt32LE(host.length,496);host.writeUInt32LE(account.length,500);
+  const film=Buffer.concat([host,account]);
+  assert.equal(recordedGameplaySources(film,56).accounts[0].own_player,-1);
+  film.writeUInt32LE(9839,8);
+  assert.throws(()=>recordedGameplaySources(film,56),/recording player/);
+});
+
 function fixture({version=2,protocol=9839,clientId=zero,hostId=id,early=true}={}) {
   const stride=version===1?96:112,host=536,client=host+504,table=client+504;
   const b=Buffer.alloc(table+stride);

@@ -159,6 +159,25 @@ c.push('}');
 const helpers = { ball_type: ['BLAMPC_BALL_TYPE_N', 'ball_type'], objectives_indicator: ['BLAMPC_OBJ_IND_N', 'obj_indicator'],
   camo_drop: ['BLAMPC_CAMO_DROP_N', 'camo_drop'], os_assassination: ['BLAMPC_OS_ASSASSIN_N', 'os_assassination'],
   ball_speed: ['BLAMPC_BALL_SPEED_N', 'ball_speed'], ball_trait_with: ['BLAMPC_TRAIT_N', 'trait'], ball_trait_without: ['BLAMPC_TRAIT_N', 'trait'] };
+if (fields.includes('team_count')) {
+  Object.assign(helpers, {
+    race_type: ['BLAMPC_RACE_TYPE_N', 'race_type'],
+    race_team_scoring: ['BLAMPC_RACE_SCORING_N', 'race_scoring'],
+    vehicles: ['BLAMPC_GT_VEHICLES_N', 'vehicles'],
+  });
+  put('variant.team_count', {label: 'Number of teams', choices: {0: '2', 3: '3', 4: '4'},
+    active_when: [{key: 'variant.teams', values: [true]}, {key: 'variant.game_rules', values: [0,3,4]}]});
+  put('variant.teammate_combat', {label: 'Teammate markers', choices: {0: 'Stock', 1: 'Yellow in combat'}});
+  put('variant.race_team_scoring', {label: 'Team scoring', active_when: [
+    {key: 'variant.game_rules', values: [5]}, {key: 'variant.teams', values: [true]}]});
+  put('variant.race_type', {label:'Race type', active_when: [{key: 'variant.game_rules', values: [5]}]});
+  for (const key of ['teammate_weapon_swap', 'death_indicators', 'teammate_combat'])
+    put('variant.' + key, {active_when: [{key: 'variant.teams', values: [true]}]});
+  put('variant.spawns_visible', {choices: {...settings['variant.spawns_visible'].choices, 3: 'Markers + zones + %'}});
+  put('tuning.plasma_pistol_pushback', {label: 'Plasma pistol pushback', format: 'number',
+    choices: {0: 'Pro', 1: 'Pro with self-damage', 2: 'Stock'}});
+  c.push('printf("D\\ttuning.plasma_pistol_pushback\\t%d\\n", BLAMPC_DEFAULT_PP_PUSHBACK);');
+}
 if (fields.includes('weapon_set')) helpers.weapon_set = ['BLAMPC_GT_WEAPON_SET_N', 'weapon_set'];
 for (const [field, [count, fn]] of Object.entries(helpers))
   c.push(`for(int i=0;i<${count};i++) printf("E\\tvariant.${field}\\t%d\\t%s\\n",i,blampc_gametype_${fn}_label(i));`);

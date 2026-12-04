@@ -23,17 +23,17 @@ param(
     [string]$Volume = 'halospawns-h1-engine-builds'
 )
 $ErrorActionPreference = 'Stop'
-if ($VerifiedPovRecovery -and (-not $ClientView -or $Port -notin @('beta6','beta7','beta8'))) { throw 'Verified POV recovery requires an embedded-client engine.' }
+if ($VerifiedPovRecovery -and (-not $ClientView -or $Port -notin @('beta6','beta7','beta8','beta9'))) { throw 'Verified POV recovery requires an embedded-client engine.' }
 if ($RemoteMelee -and -not $Melee) { throw 'Remote melee requires melee evidence.' }
 if ($SpawnEvents -and -not $Combat) { throw 'Spawn events require observational export.' }
 if ($PlayerCamoAmount -and -not $Combat) { throw 'Player camo amount requires the observational export build.' }
-if ($Melee -and (-not $Gameplay -or $Port -notin @('beta5', 'beta6', 'beta7', 'beta8'))) { throw 'Melee evidence requires Beta 5/6/7 gameplay export.' }
-if ($DamageAttributionV2 -and ($Port -notin @('beta5', 'beta6', 'beta7', 'beta8') -or -not $DamageAttribution)) { throw 'Damage graph v2 requires beta5 or beta6 damage attribution.' }
-if ($ClientView -and ($Port -notin @('beta5', 'beta6', 'beta7', 'beta8') -or -not $NetworkReplayFixes)) { throw 'Client view requires beta5 network replay fixes.' }
+if ($Melee -and (-not $Gameplay -or $Port -notin @('beta5', 'beta6', 'beta7', 'beta8','beta9'))) { throw 'Melee evidence requires Beta 5/6/7 gameplay export.' }
+if ($DamageAttributionV2 -and ($Port -notin @('beta5', 'beta6', 'beta7', 'beta8','beta9') -or -not $DamageAttribution)) { throw 'Damage graph v2 requires beta5 or beta6 damage attribution.' }
+if ($ClientView -and ($Port -notin @('beta5', 'beta6', 'beta7', 'beta8','beta9') -or -not $NetworkReplayFixes)) { throw 'Client view requires beta5 network replay fixes.' }
 if ($RosterRecovery -and ($Port -ne 'beta5' -or -not $NetworkReplayFixes)) { throw 'Roster recovery requires beta5 network replay fixes.' }
-if ($FiniteWorldObjects -and $Port -notin @('beta4', 'beta5', 'beta6', 'beta7', 'beta8')) { throw 'Finite world object filtering requires beta4 or beta5.' }
-if ($NetworkReplayFixes -and $Port -notin @('beta4', 'beta5', 'beta6', 'beta7', 'beta8')) { throw 'Network replay corrections require beta4 or beta5.' }
-if ($DamageAttribution -and ($Port -notin @('beta4', 'beta5', 'beta6', 'beta7', 'beta8') -or -not $Combat)) { throw 'Damage attribution requires beta4 or beta5 combat export.' }
+if ($FiniteWorldObjects -and $Port -notin @('beta4', 'beta5', 'beta6', 'beta7', 'beta8','beta9')) { throw 'Finite world object filtering requires beta4 or beta5.' }
+if ($NetworkReplayFixes -and $Port -notin @('beta4', 'beta5', 'beta6', 'beta7', 'beta8','beta9')) { throw 'Network replay corrections require beta4 or beta5.' }
+if ($DamageAttribution -and ($Port -notin @('beta4', 'beta5', 'beta6', 'beta7', 'beta8','beta9') -or -not $Combat)) { throw 'Damage attribution requires beta4 or beta5 combat export.' }
 $sourcePath = (Resolve-Path -LiteralPath $Source).Path
 $worker = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $buildPath = [IO.Path]::GetFullPath($BuildDirectory)
@@ -59,7 +59,12 @@ if ($PlayerCamoAmount) { $variant += '-player-camo-amount-v1' }
 if ($SpawnEvents) { $variant += '-spawn-events-v1' }
 if ($SniperKills) { $variant += '-sniper-kills-v1' }
 if ($SniperEvidence) { $variant += '-sniper-evidence-v2' }
+if ($SniperDamageGraph) { $variant += '-sniper-damage-graph-v1' }
 if ($VerifiedPovRecovery) { $variant += '-verified-pov-recovery-v1' }
+if ($variant.Length -gt 240) {
+    $variant = 'features-' + [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
+        [Text.Encoding]::UTF8.GetBytes($variant))).ToLowerInvariant()
+}
 $cacheBuild = "/cache/builds/$Port/$($inputs.source.sha256)/$($inputs.port_source.sha256)/$variant"
 New-Item -ItemType Directory -Path $buildPath | Out-Null
 $inputJson | Set-Content -LiteralPath (Join-Path $buildPath 'build-inputs.json') -Encoding utf8

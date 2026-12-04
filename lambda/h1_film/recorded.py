@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 RECORDED_PROFILES = ("h1-performance-beta4-p9803-wasm-v1", "h1-performance-beta5-p9818-wasm-v1",
-                     "h1-performance-beta6-p9839-wasm-v1", "h1-performance-beta7-p9844-wasm-v1", "h1-performance-beta8-p9848-wasm-v1")
+                     "h1-performance-beta6-p9839-wasm-v1", "h1-performance-beta7-p9844-wasm-v1", "h1-performance-beta8-p9848-wasm-v1", "h1-performance-beta9-p9871-wasm-v1")
 
 
 def validate_roster_recovery(value: dict, *, engine_profile: str, ticks: int,
@@ -48,7 +48,7 @@ def validate_network_host(value: dict, *, engine_profile: str, player_count: int
         or value["source_tick"] != 0
         or not 1 <= value["initial_player_count"] <= min(
             16 if roster_recovery or engine_profile in RECORDED_PROFILES[2:] else 8, player_count)
-        or not 0 <= value["local_player_count"] <= 4
+        or not 0 <= value["local_player_count"] <= (8 if engine_profile == "h1-performance-beta9-p9871-wasm-v1" else 4)
         or not 0 < value["remote_player_mask"] <= (1 << value["initial_player_count"]) - 1
     ):
         raise ValueError("Invalid network host evidence")
@@ -145,6 +145,8 @@ def recorded_layout(words: tuple[int, ...]) -> tuple[int, int]:
         return words[16], 78
     if identity[:3] == (0x314D4C46, 3, 9848) and identity[3] in (30, 120) and words[16] in (504, 536):
         return words[16], 78
+    if identity[:3] == (0x314D4C46, 3, 9871) and identity[3] in (30, 120) and words[16] in (504, 536):
+        return words[16], 85
     raise ValueError("Unsupported recorded evidence adapter")
 
 
@@ -180,10 +182,12 @@ def resolved_variant(path: Path, *, encoding: dict) -> dict | None:
     if len(raw) != size:
         raise ValueError("Truncated resolved variant")
     fields = struct.unpack_from(f"<{field_count}i", raw, 128)
-    if field_count in (77, 78):
+    if field_count in (77, 78, 85):
         # Beta 6 inserted flag-reset and ball-reset seconds before the retained fields.
         fields = fields[:10] + fields[11:18] + fields[19:]
     mode = {0: (2, "slayer"), 1: (1, "ctf"), 3: (3, "oddball"), 4: (4, "king")}.get(fields[0])
+    if field_count == 85 and fields[0] == 5:
+        mode = (5, "race")
     if mode is None or mode[0] != encoding["game_type"] or type(encoding["has_teams"]) is not bool:
         return None
     return {
