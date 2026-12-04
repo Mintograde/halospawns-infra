@@ -1286,7 +1286,7 @@
         "files": 13032,
         "sha256": "1aa3234dc08bbe7f5d6ac875f1e7203f7e9178d7f428e6acf21819c3330d8fa4"
       },
-      "wasm_sha256": "f61919ffa2aa8e9e188e0d0562ca5311bcce1944f5fee42bae0876cd0eaa5acd",
+      "wasm_sha256": "af656838a3eb34dd60bda4ed9292e0f78ed96ac3b4c724e9243b475fd2a99532",
       "glue_sha256": "a96b2e7b919dfb55a554f72dbbe51f7815c65bc11b65793861f89499bcfba333"
     }
   ],
@@ -2280,7 +2280,7 @@
       "engine_profile": "h1-performance-beta9-p9871-wasm-v1",
       "revision": 56,
       "transport_contract": "HSFT0002",
-      "wasm_sha256": "f61919ffa2aa8e9e188e0d0562ca5311bcce1944f5fee42bae0876cd0eaa5acd",
+      "wasm_sha256": "af656838a3eb34dd60bda4ed9292e0f78ed96ac3b4c724e9243b475fd2a99532",
       "glue_sha256": "a96b2e7b919dfb55a554f72dbbe51f7815c65bc11b65793861f89499bcfba333"
     }
   ]

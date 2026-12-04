@@ -155,6 +155,12 @@ foreach(source IN LISTS engine_sources)
         hs_beta9_replace(ported "rating = game_engine_get_friendly_bonus(player_index, starting_location) * rating;"
             "rating = (float)(hs_beta9_native_friendly_bonus(player_index, starting_location) * (double)rating);")
     endif()
+    if(source MATCHES "/projectile_update\\.c$")
+        # The x86 binary keeps the returned waveform sample in x87 for both
+        # the multiplication and subtraction, then stores the float angle.
+        hs_beta9_replace(ported "wander_angles.n[1] = -((periodic_function_evaluate"
+            "wander_angles.n[1] = -(((double)periodic_function_evaluate")
+    endif()
     if(ported MATCHES "_iobuf")
         string(REPLACE "typedef struct _iobuf _iobuf;" "" ported "${ported}")
         string(REPLACE "struct _iobuf" "FILE" ported "${ported}")
