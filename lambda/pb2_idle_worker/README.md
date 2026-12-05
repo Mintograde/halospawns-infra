@@ -28,6 +28,13 @@ sizes use the same test. Local films and capped network streams return
 `unavailable`. The API keeps the evidence tied to the game, film hash and clock.
 The `match-ends` task runs this check on its own during a backfill.
 
+Dev API 385 and audit worker 6 applied this rule to the 255 Beta 9 games
+with an observed finish on December 5. Of these, 56 had the host end command,
+196 had a readable host stream without the command at the finish, and three
+were local recordings. Six other films already lacked an observed finish.
+Worker 6 retains the exact dependency bytes from worker 5. Its changed
+entry point and new `match-end.mjs` come from infra commit `0375379`.
+
 Run `node --test lambda/pb2_idle_worker/tests/input.test.mjs` from the infra
 root. After applying the API migration, deploying the API and provisioning
 the dev worker, `scripts/publish-pb2-idle.py` packages the film readers and
