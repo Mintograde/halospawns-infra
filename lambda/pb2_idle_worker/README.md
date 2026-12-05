@@ -20,6 +20,14 @@ produce an unknown result. Only positive evidence excludes a game. The
 private API handles leases, retries and aggregate invalidation. Historical
 backfills use the same worker as new games.
 
+The schedule also checks verified Beta 9 games for a host-forced end. It reads
+the header and host FNET section of the selected original film and decodes only
+blocks spanning the simulated finish. A zero-size `END_GAME` record must fall
+on that exact host tick. Other game modes, time limits, team scores and roster
+sizes use the same test. Local films and capped network streams return
+`unavailable`. The API keeps the evidence tied to the game, film hash and clock.
+The `match-ends` task runs this check on its own during a backfill.
+
 Run `node --test lambda/pb2_idle_worker/tests/input.test.mjs` from the infra
 root. After applying the API migration, deploying the API and provisioning
 the dev worker, `scripts/publish-pb2-idle.py` packages the film readers and

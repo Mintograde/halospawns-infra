@@ -4,6 +4,7 @@ import {LambdaClient,InvokeCommand} from '@aws-sdk/client-lambda';
 import {decodeReplayDeltaChunk} from './replayDeltaCodec.mjs';
 import {audit} from './lambda/pb2_idle_worker/audit.mjs';
 import {inputProfiles} from './lambda/pb2_idle_worker/profiles.mjs';
+import {auditMatchEnd} from './lambda/pb2_idle_worker/match-end.mjs';
 
 const s3 = new S3Client(), service = new LambdaClient();
 async function control(schema, operation, fields = {}) {
@@ -52,10 +53,23 @@ async function run(context, schema, inspect, deadline, batchSize) {
 }
 
 export async function handler(event,context) {
+  // Give new game outcomes a turn even when input audits have a backlog.
+  const checkEnds = deadline => run(context,'halospawns.h1FilmMatchEnd.v1',
+    job => auditMatchEnd(job,reader(job.film)),deadline,4);
+  if (event?.task === 'match-ends') return checkEnds(60000);
+  let ends = {checked:0,failures:0};
+  if (event?.task !== 'inputs') {
+    try {
+      ends = await checkEnds(250000);
+    } catch (error) {
+      console.error('Match end audit control failed',error.name,error.message);
+      ends.failures++;
+    }
+  }
   const idle = event?.task === 'inputs' ? {checked:0,failures:0} :
     await run(context,'halospawns.pb2IdleAudit.v1',
       job => audit(job,reader(job.film),reader(job.viewer),decodeReplayDeltaChunk),90000,4);
   const inputs = await run(context,'halospawns.pb2PlayerInputs.v2',
     job => inputProfiles(job,reader(job.film)),60000,4);
-  return {...idle,inputs};
+  return {...idle,inputs,ends};
 }
