@@ -286,10 +286,11 @@ test('client melee proof has its own reader and preserves every prior binary and
 test('Beta 9 accepts recorded 30/120 Hz with its source-bound viewer and exporter', () => {
   const release = manifest(registry);
   const id = 'h1-performance-beta9-p9871-wasm-v1';
-  assert.deepEqual(release.defaults[id], {exporter_revision:61, analytics_revision:5, viewer_revision:16, max_players:16});
-  assert.deepEqual(release.recipes[id], [56,57,58,59,61].map(exporter_revision => ({...release.defaults[id], exporter_revision})));
+  assert.deepEqual(release.defaults[id], {exporter_revision:62, analytics_revision:5, viewer_revision:18, max_players:16});
+  assert.deepEqual(release.recipes[id], [56,57,58,59,61,62].map(exporter_revision => ({...release.defaults[id], exporter_revision, viewer_revision:exporter_revision===62?18:16})));
   const binary = rev => registry.exporters.find(e => e.engine_profile === id && e.revision === rev);
   assert.notEqual(binary(59).wasm_sha256, binary(58).wasm_sha256);
+  assert.deepEqual(binary(62), {...binary(61), revision:62});
   assert.deepEqual(binary(61), {...binary(59), revision:61});
   const missing=structuredClone(registry);
   delete missing.processing.requirements.native_kill_awards;

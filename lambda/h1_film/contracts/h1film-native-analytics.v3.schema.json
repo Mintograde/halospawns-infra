@@ -16,7 +16,7 @@
           "type": "integer"
         },
         "first_damage_source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "First Damage Source Tick",
           "type": "integer"
@@ -46,19 +46,19 @@
           "type": "integer"
         },
         "host_first_action_source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "Host First Action Source Tick",
           "type": "integer"
         },
         "host_grenade_source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "Host Grenade Source Tick",
           "type": "integer"
         },
         "host_second_action_source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "Host Second Action Source Tick",
           "type": "integer"
@@ -204,7 +204,7 @@
       "additionalProperties": false,
       "properties": {
         "end_source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "End Source Tick",
           "type": "integer"
@@ -277,7 +277,7 @@
           "title": "Remote Melee Timing"
         },
         "start_source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "Start Source Tick",
           "type": "integer"
@@ -804,7 +804,7 @@
           "type": "integer"
         },
         "source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "Source Tick",
           "type": "integer"
@@ -986,7 +986,7 @@
           "type": "string"
         },
         "source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "Source Tick",
           "type": "integer"
@@ -1151,7 +1151,7 @@
       "additionalProperties": false,
       "properties": {
         "source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "Source Tick",
           "type": "integer"
@@ -1388,19 +1388,19 @@
           "type": "integer"
         },
         "first_damage_source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "First Damage Source Tick",
           "type": "integer"
         },
         "grenade_source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "Grenade Source Tick",
           "type": "integer"
         },
         "second_action_source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "Second Action Source Tick",
           "type": "integer"
@@ -1537,7 +1537,7 @@
           "type": "integer"
         },
         "source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "Source Tick",
           "type": "integer"
@@ -1686,7 +1686,7 @@
           "type": "integer"
         },
         "first_damage_source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "First Damage Source Tick",
           "type": "integer"
@@ -1710,19 +1710,19 @@
           "type": "integer"
         },
         "host_first_action_source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "Host First Action Source Tick",
           "type": "integer"
         },
         "host_grenade_source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "Host Grenade Source Tick",
           "type": "integer"
         },
         "host_second_action_source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "Host Second Action Source Tick",
           "type": "integer"
@@ -2083,7 +2083,7 @@
           "type": "integer"
         },
         "source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "Source Tick",
           "type": "integer"

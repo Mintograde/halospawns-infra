@@ -36,7 +36,7 @@ export function validateDiagnosticsManifest(m, header, expected = {}) {
   requireDiagnostic(m?.schema === DIAGNOSTICS_SCHEMA && [30,120].includes(m.source?.source_tick_rate)
     && hash.test(m.source.film_sha256) && hash.test(m.source.raw_map_sha256)
     && typeof m.source.engine_profile === 'string'
-    && integer(m.source.source_tick_count,1,432000) && /^[a-f0-9]{16}$/.test(m.match_id)
+    && integer(m.source.source_tick_count,1,m.source.engine_profile==='h1-performance-beta9-p9871-wasm-v1'?540000:432000) && /^[a-f0-9]{16}$/.test(m.match_id)
     && ['host','client-enriched-host'].includes(m.recording_kind)
     && Array.isArray(m.sections) && m.sections.length <= 2, 'invalid manifest identity');
   for (const [key,value] of Object.entries(expected)) requireDiagnostic(m.source[key] === value, `source mismatch: ${key}`);

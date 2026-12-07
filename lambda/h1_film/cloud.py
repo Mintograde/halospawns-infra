@@ -100,7 +100,7 @@ def limits():
     result = {}
     for name, ceiling in (
         ("SIZE_BYTES", 536870912),
-        ("SOURCE_TICKS", 432000),
+        ("SOURCE_TICKS", 540000),
         ("PLAYERS", 16),
     ):
         value = int(os.environ[f"H1_MAX_{name}"])
@@ -145,6 +145,12 @@ def validate_source(source, *, raw_map=False, client_view=False):
         )
 
 
+def world_revision(revision):
+    if revision in (16, 18):
+        return revision + 1
+    return 5 if 6 <= revision <= 15 else revision
+
+
 def validate_job(job):
     validate_schema("job", job)
     versioned = job["schema"] == "halospawns.h1film_job.v2"
@@ -185,6 +191,8 @@ def validate_job(job):
         )
     )
     require(matches_film(profile, film))
+    long_match = film["engine_profile"] == "h1-performance-beta9-p9871-wasm-v1" and exporter == 62
+    require(film["source_tick_count"] <= (film["tick_rate"] * 4500 if long_match else 432000))
     require(
         film["source_tick_count"] <= limits()["SOURCE_TICKS"]
         and film["player_count"] <= limits()["PLAYERS"]
@@ -246,8 +254,8 @@ def validate_job(job):
     request = shared_parser()._viewer_request_from_payload(
         target, attempt_id=generation
     )
-    require(request.profile_revision in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16), "unsupported_build")
-    require((request.profile_revision in (6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)) ==
+    require(request.profile_revision in (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18), "unsupported_build")
+    require((request.profile_revision in (6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18)) ==
             (job["conversion"]["film"]["engine_profile"] in ("h1-performance-beta6-p9839-wasm-v1", "h1-performance-beta7-p9844-wasm-v1", "h1-performance-beta8-p9848-wasm-v1", "h1-performance-beta9-p9871-wasm-v1")),
             "unsupported_build")
     return request
@@ -639,9 +647,7 @@ def convert(job, film, work, deadline):
         "--analytics-revision",
         str(job.get("analytics_revision") or 2),
         "--viewer-revision",
-        str(17 if job["viewer_artifact_target"]["profile_revision"] == 16 else
-            5 if job["viewer_artifact_target"]["profile_revision"] in (6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)
-            else job["viewer_artifact_target"]["profile_revision"]),
+        str(world_revision(job["viewer_artifact_target"]["profile_revision"])),
         *(["--exporter-revision", str(job["conversion"]["engine"]["exporter_revision"])]
           if job["conversion"]["engine"].get("exporter_revision") is not None else []),
         "--engine-permissions",
@@ -656,7 +662,7 @@ def convert(job, film, work, deadline):
     ticks = job["conversion"]["film"]["source_tick_count"]
     encoding = analytics._json(directory / "candidate/encoding.json")
     require(encoding.get("verification") == {
-        "mode": "inline-bounded-poses" if job["viewer_artifact_target"]["profile_revision"] in (4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16) else "inline-lossless",
+        "mode": "inline-bounded-poses" if job["viewer_artifact_target"]["profile_revision"] in (4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18) else "inline-lossless",
         source_rate_key(job["conversion"]["film"]["tick_rate"]): ticks, "30hz": None,
     }, "conversion_failed")
     return directory
@@ -818,7 +824,7 @@ def build_products(job, film, directory, work, deadline, source_metadata):
     parts = shared.load_native_viewer_parts(
         directory / "candidate/parts-120",
         native_binary_path=extractor,
-        revision=17 if request.profile_revision == 16 else 5 if request.profile_revision in (6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16) else request.profile_revision,
+        revision=world_revision(request.profile_revision),
     )
     container = shared.assemble_viewer_container(
         parts,
@@ -828,7 +834,7 @@ def build_products(job, film, directory, work, deadline, source_metadata):
         if proof.get("created_utc") is not None else UNKNOWN_RECORDED_AT,
     )
     require(container.tick_count == proof["source_tick_count"])
-    if request.profile_revision in (6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16):
+    if request.profile_revision in (6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18):
         from dataclasses import replace
 
         from .match_replay import assemble_match_replay

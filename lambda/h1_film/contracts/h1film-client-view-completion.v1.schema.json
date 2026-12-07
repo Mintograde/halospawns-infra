@@ -155,7 +155,7 @@
           "type": "integer"
         },
         "viewer_revision": {
-          "maximum": 16,
+          "maximum": 18,
           "minimum": 1,
           "title": "Viewer Revision",
           "type": "integer"

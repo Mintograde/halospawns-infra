@@ -1,5 +1,5 @@
 {
-  "$comment": "Generated from API schemas/h1films.py SHA256 7e9d68daf69e1417adf41e5815756295d08ad221ca93371f36ee75f7b2c318b9",
+  "$comment": "Generated from API schemas/h1films.py SHA256 b6e4e76bf6ca2134c1451f7f8b9cc6d0a1eba0d25d29051c5448dfdea2e411e5",
   "$defs": {
     "H1CappedNetworkFailure": {
       "additionalProperties": false,
@@ -231,7 +231,7 @@
           "type": "integer"
         },
         "viewer_revision": {
-          "maximum": 16,
+          "maximum": 18,
           "minimum": 1,
           "title": "Viewer Revision",
           "type": "integer"
@@ -369,7 +369,7 @@
           "type": "integer"
         },
         "played_ticks": {
-          "maximum": 432000,
+          "maximum": 540000,
           "minimum": 1,
           "title": "Played Ticks",
           "type": "integer"
@@ -380,7 +380,7 @@
           "type": "string"
         },
         "seed_mismatches": {
-          "maximum": 432000,
+          "maximum": 540000,
           "minimum": 0,
           "title": "Seed Mismatches",
           "type": "integer"
@@ -430,7 +430,8 @@
             "halospawns.h1MatchReplay.v8",
             "halospawns.h1MatchReplay.v9",
             "halospawns.h1MatchReplay.v10",
-            "halospawns.h1MatchReplay.v11"
+            "halospawns.h1MatchReplay.v11",
+            "halospawns.h1MatchReplay.v12"
           ],
           "title": "Schema",
           "type": "string"
@@ -500,7 +501,7 @@
           "type": "integer"
         },
         "frame_count": {
-          "maximum": 432000,
+          "maximum": 540000,
           "minimum": 1,
           "title": "Frame Count",
           "type": "integer"
@@ -661,7 +662,7 @@
           "type": "integer"
         },
         "played_ticks": {
-          "maximum": 432000,
+          "maximum": 540000,
           "minimum": 1,
           "title": "Played Ticks",
           "type": "integer"
@@ -757,7 +758,7 @@
           "type": "integer"
         },
         "frame_count": {
-          "maximum": 432000,
+          "maximum": 540000,
           "minimum": 1,
           "title": "Frame Count",
           "type": "integer"
@@ -986,13 +987,13 @@
           "type": "integer"
         },
         "first_source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "First Source Tick",
           "type": "integer"
         },
         "last_source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "Last Source Tick",
           "type": "integer"
@@ -1069,7 +1070,7 @@
       "type": "string"
     },
     "expected_hash_checks": {
-      "maximum": 432000,
+      "maximum": 540000,
       "minimum": 1,
       "title": "Expected Hash Checks",
       "type": "integer"
@@ -1093,7 +1094,7 @@
       "type": "string"
     },
     "hash_checks": {
-      "maximum": 432000,
+      "maximum": 540000,
       "minimum": 1,
       "title": "Hash Checks",
       "type": "integer"
@@ -1157,7 +1158,7 @@
       "title": "Network Host"
     },
     "played_tick_count": {
-      "maximum": 432000,
+      "maximum": 540000,
       "minimum": 1,
       "title": "Played Tick Count",
       "type": "integer"
@@ -1196,7 +1197,7 @@
     },
     "recording_duration_seconds": {
       "exclusiveMinimum": 0,
-      "maximum": 3600,
+      "maximum": 4500,
       "title": "Recording Duration Seconds",
       "type": "number"
     },
@@ -1229,7 +1230,7 @@
       "type": "integer"
     },
     "source_tick_count": {
-      "maximum": 432000,
+      "maximum": 540000,
       "minimum": 1,
       "title": "Source Tick Count",
       "type": "integer"

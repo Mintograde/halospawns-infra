@@ -1105,7 +1105,7 @@ pub struct StreamingExport {
 }
 impl StreamingExport {
     pub fn new(directory: &Path, expected: usize, level: i32) -> Result<Self, Box<dyn Error>> {
-        if !(1..=MAX_TICKS).contains(&expected) || !(1..=19).contains(&level) {
+        if !(1..=max_world_ticks(projection()?.revision)).contains(&expected) || !(1..=19).contains(&level) {
             return Err("invalid tick count or compression level".into());
         }
         let (collector, sender) = local_collector(directory, level)?;
@@ -1736,7 +1736,7 @@ fn scan_at_rate(path: &Path, stride: usize, source_rate: u32) -> Result<Scan, Bo
     let manifest: ViewerManifest = serde_json::from_value(value)?;
     manifest.source_contract.validate(manifest.tick_count)?;
     if manifest.keyframe_interval != KEYFRAME_INTERVAL
-        || !(1..=MAX_TICKS).contains(&manifest.tick_count)
+        || !(1..=max_world_ticks(manifest.source_contract.profile_revision)).contains(&manifest.tick_count)
         || manifest.chunks.len() != manifest.tick_count.div_ceil(KEYFRAME_INTERVAL)
     {
         return Err("invalid chunk schedule".into());

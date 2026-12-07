@@ -27,6 +27,7 @@ const VIEWER_PROJECTION_V3_SHA256: &str =
     "fdfe6e6e7c89f295cadbc13f219683d424719c7577173371d48432634888019a";
 const VIEWER_PROJECTION_V4_SHA256: &str =
     "9bc4684bc901fb9b16cb50a2d6e6cd3ee7aac58a2b4b91f713204888292159d7";
+const VIEWER_PROJECTION_V19_SHA256: &str = "e33342ca7a72a9b2f2a90acb70bbe642a4a46762224857e7ace2f3bdfeeb19b6";
 const VIEWER_PROJECTION_V17_SHA256: &str =
     "ced7929843dde0d07cc8bbb339b6ac5512b59703c3f6db24b36c39752df6cece";
 const VIEWER_PROJECTION_V5_SHA256: &str =
@@ -42,7 +43,9 @@ const MANIFEST_COMPRESSION: u32 = 1;
 const CHUNK_MAGIC: &[u8; 4] = b"HSRD";
 const CHUNK_VERSION: u8 = 1;
 const KEYFRAME_INTERVAL: usize = 2048;
-const MAX_TICKS: usize = 432_000;
+pub fn max_world_ticks(revision: u32) -> usize {
+    if revision == 19 { 540_000 } else { 432_000 }
+}
 const MAX_ARTIFACT_BYTES: u64 = 512 * 1024 * 1024;
 const MAX_UNCOMPRESSED_BYTES: u64 = 8 * 1024 * 1024 * 1024;
 const MAX_JSON_DEPTH: usize = 32;
@@ -166,6 +169,11 @@ impl Projection {
                 include_str!("../../contracts/replays/frontend-default.v17.projection.json"),
                 include_str!("../../contracts/replays/halospawns.viewerReplay.v1.frontend-default.v17.schema.json"),
                 VIEWER_PROJECTION_V17_SHA256,
+            ),
+            19 => (
+                include_str!("../../contracts/replays/frontend-default.v19.projection.json"),
+                include_str!("../../contracts/replays/halospawns.viewerReplay.v1.frontend-default.v19.schema.json"),
+                VIEWER_PROJECTION_V19_SHA256,
             ),
             _ => return Err("unsupported viewer replay profile revision".into()),
         };
@@ -2817,7 +2825,7 @@ impl ViewerWriter {
         semantic_digest: [u8; 32],
         projection_duration: Duration,
     ) -> Result<(), Box<dyn Error>> {
-        if self.tick_count >= MAX_TICKS {
+        if self.tick_count >= max_world_ticks(projection()?.revision) {
             return Err("viewer replay tick count exceeds the pinned limit".into());
         }
         self.projection_duration += projection_duration;
@@ -3055,6 +3063,7 @@ impl SourceContract {
                     | (4, VIEWER_PROJECTION_V4_SHA256)
                     | (5, VIEWER_PROJECTION_V5_SHA256)
                     | (17, VIEWER_PROJECTION_V17_SHA256)
+                    | (19, VIEWER_PROJECTION_V19_SHA256)
             )
             || self.tick_count != tick_count
         {
@@ -3180,7 +3189,7 @@ fn sha256_file(path: &Path) -> Result<String, Box<dyn Error>> {
 fn validate_parts(parts: &PartsDescriptor, directory: &Path) -> Result<(u64, u64), Box<dyn Error>> {
     if parts.schema != PARTS_SCHEMA
         || parts.producer != "rust-serde_json-native-container"
-        || !(1..=MAX_TICKS).contains(&parts.tick_count)
+        || !(1..=max_world_ticks(parts.source_contract.profile_revision)).contains(&parts.tick_count)
     {
         return Err("viewer parts descriptor is invalid".into());
     }
@@ -3281,7 +3290,7 @@ fn container_header(
     Ok(header)
 }
 
-fn pose_world_revision(revision: u32) -> bool { matches!(revision, 4 | 5 | 17) }
+fn pose_world_revision(revision: u32) -> bool { matches!(revision, 4 | 5 | 17 | 19) }
 
 fn viewer_format(revision: u32) -> &'static str {
     if pose_world_revision(revision) { VIEWER_POSE_FORMAT } else { VIEWER_DELTA_FORMAT }
@@ -3295,6 +3304,7 @@ fn manifest_schema_json(revision: u32) -> Result<&'static str, Box<dyn Error>> {
         4 => include_str!("../../contracts/replays/halospawns.viewerReplayDelta.v2.frontend-default.v4.manifest.schema.json"),
         5 => include_str!("../../contracts/replays/halospawns.viewerReplayDelta.v2.frontend-default.v5.manifest.schema.json"),
         17 => include_str!("../../contracts/replays/halospawns.viewerReplayDelta.v2.frontend-default.v17.manifest.schema.json"),
+        19 => include_str!("../../contracts/replays/halospawns.viewerReplayDelta.v2.frontend-default.v19.manifest.schema.json"),
         _ => return Err("unsupported viewer manifest revision".into()),
     })
 }

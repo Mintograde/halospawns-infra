@@ -1,5 +1,5 @@
 {
-  "$comment": "Generated from API schemas/h1films.py SHA256 7e9d68daf69e1417adf41e5815756295d08ad221ca93371f36ee75f7b2c318b9",
+  "$comment": "Generated from API schemas/h1films.py SHA256 b6e4e76bf6ca2134c1451f7f8b9cc6d0a1eba0d25d29051c5448dfdea2e411e5",
   "$defs": {
     "H1FilmEngine": {
       "additionalProperties": false,
@@ -113,7 +113,7 @@
           "type": "integer"
         },
         "hash_sample_count": {
-          "maximum": 432000,
+          "maximum": 540000,
           "minimum": 1,
           "title": "Hash Sample Count",
           "type": "integer"
@@ -165,7 +165,7 @@
           "type": "string"
         },
         "source_tick_count": {
-          "maximum": 432000,
+          "maximum": 540000,
           "minimum": 1,
           "title": "Source Tick Count",
           "type": "integer"
@@ -328,7 +328,7 @@
           "type": "integer"
         },
         "viewer_revision": {
-          "maximum": 16,
+          "maximum": 18,
           "minimum": 1,
           "title": "Viewer Revision",
           "type": "integer"
@@ -479,13 +479,13 @@
           "type": "integer"
         },
         "first_source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "First Source Tick",
           "type": "integer"
         },
         "last_source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "Last Source Tick",
           "type": "integer"

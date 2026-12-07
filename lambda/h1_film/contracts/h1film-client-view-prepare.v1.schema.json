@@ -103,7 +103,7 @@
           "default": null
         },
         "source_tick_count": {
-          "maximum": 432000,
+          "maximum": 540000,
           "minimum": 1,
           "title": "Source Tick Count",
           "type": "integer"
@@ -115,7 +115,7 @@
           "type": "integer"
         },
         "hash_sample_count": {
-          "maximum": 432000,
+          "maximum": 540000,
           "minimum": 1,
           "title": "Hash Sample Count",
           "type": "integer"
@@ -253,13 +253,13 @@
           "type": "integer"
         },
         "first_source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "First Source Tick",
           "type": "integer"
         },
         "last_source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "Last Source Tick",
           "type": "integer"

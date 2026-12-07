@@ -9,7 +9,7 @@ export async function screenActions(job, read) {
   const version = word(4), headerSize = word(64), first = word(40), frames = word(44);
   assert.equal(word(0), 0x314d4c46);
   assert.equal(word(12), job.rate);
-  assert.ok(job.start >= 0 && job.end <= frames && frames <= 432000);
+  assert.ok(job.start >= 0 && job.end <= frames && frames <= (word(8) === 9871 ? job.rate * 4500 : 432000));
   if (![2, 3].includes(version) || ![448,464,480,504,536].includes(headerSize)
       || (word(28) & 64)) return {complete:false, candidates:[]};
   const network = headerSize > 448 && (word(28) & 2);

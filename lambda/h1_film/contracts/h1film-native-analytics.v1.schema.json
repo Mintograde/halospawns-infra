@@ -1,5 +1,5 @@
 {
-  "$comment": "Generated from API schemas/h1film_analytics.py SHA256 4e30321670bfe1919d82beffd612d77f10cb5379557e2c78d5e23ed51f2ef2ba",
+  "$comment": "Generated from API schemas/h1film_analytics.py SHA256 fc7e4c56189acde6a6547b2e4cc25f355b5b7d8684cd05d52b487b78ce85c567",
   "$defs": {
     "H1CreditedKill": {
       "additionalProperties": false,
@@ -11,7 +11,7 @@
           "type": "integer"
         },
         "source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "Source Tick",
           "type": "integer"
@@ -128,7 +128,7 @@
       "additionalProperties": false,
       "properties": {
         "source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "Source Tick",
           "type": "integer"
@@ -441,7 +441,7 @@
           "type": "integer"
         },
         "source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "Source Tick",
           "type": "integer"
@@ -881,7 +881,7 @@
           "type": "integer"
         },
         "source_tick": {
-          "exclusiveMaximum": 432000,
+          "exclusiveMaximum": 540000,
           "minimum": 0,
           "title": "Source Tick",
           "type": "integer"

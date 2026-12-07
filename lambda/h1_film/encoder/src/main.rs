@@ -82,7 +82,7 @@ fn default_incremental_state() -> bool {
 
 impl Request {
     fn validate(&self) -> Result<(), Box<dyn Error>> {
-        if !(1..=432_000).contains(&self.ticks)
+        if !(1..=artifact::max_world_ticks(self.viewer_profile_revision)).contains(&self.ticks)
             || !(1..=h1_pose_codec::MAX_PLAYERS).contains(&self.players)
         {
             return Err("invalid request tick or player count".into());
@@ -698,7 +698,7 @@ fn encode(request_path: &Path, directory: &Path) -> Result<(), Box<dyn Error>> {
             .ok_or("pistol counters require native analytics")?["pistol_accuracy"] = pistol;
     }
     let report = json!({"schema":"halospawns.h1FilmEncoding.v1", "source_ticks":count,
-        "verification":{"mode":if matches!(request.viewer_profile_revision, 4 | 5 | 17) { "inline-bounded-poses" } else { "inline-lossless" }, (source_key):count,
+        "verification":{"mode":if matches!(request.viewer_profile_revision, 4 | 5 | 17 | 19) { "inline-bounded-poses" } else { "inline-lossless" }, (source_key):count,
             "30hz":low.as_ref().map(|_| sampling::sample_count(count, stride))},
         "export_contract":request.export_contract, "transport_contract":request.transport_contract,
         "analytics":analytics, "analytics_revision":request.analytics_revision,
@@ -758,7 +758,7 @@ fn write_sniper_evidence(output: &mut gameplay::Evidence, events: &[Value], tick
 }
 
 fn capture_sniper(ticks: usize, path: &Path, sample_zoom: bool) -> Result<(), Box<dyn Error>> {
-    if !(1..=432000).contains(&ticks) { return Err("invalid client tick count".into()); }
+    if !(1..=artifact::max_world_ticks(19)).contains(&ticks) { return Err("invalid client tick count".into()); }
     let input = io::stdin();
     let mut source = transport::Stream::with_contract(BufReader::with_capacity(65536, input.lock()), "HSFT0002")?;
     let mut output = gameplay::Evidence::new(path)?;

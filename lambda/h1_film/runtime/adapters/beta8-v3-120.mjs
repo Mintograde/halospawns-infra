@@ -1,3 +1,4 @@
+import {sourceTickLimit} from '../film-limits.mjs';
 import assert from 'node:assert/strict';
 import { open } from 'node:fs/promises';
 import { inflateRawSync } from 'node:zlib';
@@ -220,7 +221,7 @@ export async function readPerformanceEnvelope(path, protocol, {allowClientView =
     const words = Array.from({ length: 32 }, (_, index) => head.readUInt32LE(index * 4));
     assert.ok(words[0] === 0x314d4c46 && words[1] === 3 && words[2] === protocol && [30,120].includes(words[3]) && words[5] === 32
       && words[6] === maxSeats && [504,536].includes(words[16]), 'Unsupported film layout');
-    assert.ok(words[11] > 0 && words[11] <= 432000 && words[25] > 0 && words[25] <= maxSeats, 'Invalid tick or seat count');
+    assert.ok(words[11] > 0 && words[11] <= sourceTickLimit(protocol, words[3], exporterRevision) && words[25] > 0 && words[25] <= maxSeats, 'Invalid tick or seat count');
     const flags = words[7], network = Boolean(flags & 2), universal = Boolean(flags & 8);
     const clientView = Boolean(flags & 64);
     const textSettings = allowClientView && clientView && words[3] === textClientSettingsRate

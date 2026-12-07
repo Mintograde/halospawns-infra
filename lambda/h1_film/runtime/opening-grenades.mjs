@@ -94,7 +94,7 @@ export async function recordedOpening(error, deadline) {
   const bytes = await readFile(values.film);
   assert.equal(createHash('sha256').update(bytes).digest('hex'), filmHash);
   if (bytes.readUInt32LE(64) !== 536) return null;
-  const match = inspectMatchFilm(bytes,matchFilmPolicy(OPENING_GRENADES_EXPORTER));
+  const match = inspectMatchFilm(bytes,matchFilmPolicy(Number(values['exporter-revision'] ?? OPENING_GRENADES_EXPORTER)));
   if (match.parts.length < 2 || match.parts.some(p => p.envelope.first_update !== 0 ||
       p.envelope.match_id !== match.host.match_id)) return null;
   const directory = join(stage,'opening-witnesses');

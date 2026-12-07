@@ -52,6 +52,9 @@ impl Validator {
             17 => include_str!(
                 "../../../replay_parser/contracts/replays/halospawns.viewerReplay.v1.frontend-default.v17.schema.json"
             ),
+            19 => include_str!(
+                "../../../replay_parser/contracts/replays/halospawns.viewerReplay.v1.frontend-default.v19.schema.json"
+            ),
             _ => return Err("unsupported viewer schema revision".into()),
         })?;
         Self::compile(&document["$defs"]["tick"], &document, 0)

@@ -72,7 +72,7 @@ components:
           releases_enabled: true
           # User-authorized dev preview; existing worker ceilings, not measured limits.
           max_size_bytes: 536870912
-          max_source_ticks: 432000
+          max_source_ticks: 540000
           max_players: 16
         dependencies:
           state_bucket: halospawns-tfstate-283279960672
@@ -182,8 +182,9 @@ components:
           steam_session_parameter: /halospawns/dev/workshop-maps/steam-session
         h1_film:
           enabled: true
-          image_tag: 20261207-r1
-          default_release: 20261207-r1
+          image_tag: 20261207-r2
+          max_source_ticks: 540000
+          default_release: 20261207-r2
           memory_mb: 3008
           intake_configured: true
           event_source_enabled: true

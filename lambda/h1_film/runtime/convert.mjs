@@ -1,5 +1,6 @@
 import {TICK_RATE_EXPORTER,sourceRateKey,sourceReplayName,analyticsStride} from './tick-rates.mjs';
 // Reusable local worker pipeline. Cloud intake/finalization remains separately gated.
+import {sourceTickLimit} from './film-limits.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { closeSync, openSync } from 'node:fs';
@@ -73,7 +74,7 @@ async function convertAttempt(options, opening) {
       'Client view is a viewer-only track; authoritative analytics are host-owned');
   }
   const envelopeOptions={allowClientView:Boolean(values['client-view']),
-    exporterRevision:Number(values['exporter-revision']),
+    exporterRevision:values['exporter-revision'] === undefined ? undefined : Number(values['exporter-revision']),
     allowMissingTextSettingsId:Boolean(values.verifiedClientHost?.match_check),
     textClientSettingsRate:values['embedded-match'] === true
       ? clientTextSettingsRate(Number(values['exporter-revision']), values.verifiedClientHost?.tick_rate) : undefined,
@@ -105,7 +106,7 @@ async function convertAttempt(options, opening) {
     playback.exporterRevision, exporters);
   const adapter = adapterFor(profile);
   if (values['client-view']) {
-    assert.equal(Number(values['viewer-revision']), profile.port === 'beta9' ? 17 : 5, 'Client view requires its source-bound world revision');
+    assert.equal(Number(values['viewer-revision']), profile.port === 'beta9' ? (profile.exporter_revision >= 62 ? 19 : 17) : 5, 'Client view requires its source-bound world revision');
   }
   assert.ok(envelope.tick_rate === 120 || profile.exporter_revision >= TICK_RATE_EXPORTER,
     'Recorded tick rate requires exporter 40 or later');
@@ -137,7 +138,7 @@ async function convertAttempt(options, opening) {
       || fileURLToPath(new URL('../artifacts/', import.meta.url)));
   values.engine = engine.glue;
   assert.match(native.envelope.map, /^[a-z0-9_-]+$/i);
-  assert.ok(native.envelope.ticks > 0 && native.envelope.ticks <= 432000);
+  assert.ok(native.envelope.ticks > 0 && native.envelope.ticks <= sourceTickLimit(envelope.protocol_revision, envelope.tick_rate, profile.exporter_revision));
   assert.ok((await stat(values.film)).size <= 512 * 1024 * 1024);
   const map = join(values.assets, 'maps', native.envelope.map + '.map');
   const actualMapSize = (await stat(map)).size;
@@ -201,7 +202,7 @@ async function convertAttempt(options, opening) {
   request.combat_network_recording = Boolean(envelope.network?.records);
   request.viewer_profile_revision = Number(values['viewer-revision'] ?? 4);
   assert.ok([1, 2, 3, 4, 5].includes(request.viewer_profile_revision)
-    || (profile.port === 'beta9' && request.viewer_profile_revision === 17), 'Unsupported viewer revision');
+    || (profile.port === 'beta9' && request.viewer_profile_revision === (profile.exporter_revision >= 62 ? 19 : 17)), 'Unsupported viewer revision');
   request.source_viewer_only = Boolean(values['source-viewer-only']);
   request.sniper_evidence = profile.exporter_revision >= 42;
   const matchEngine = ['beta6','beta7','beta8', 'beta9'].includes(profile.port);
@@ -240,7 +241,7 @@ async function convertAttempt(options, opening) {
     environment.H1_POV_RECOVERY='1';
   }
   if (recovery) environment.H1_ROSTER_RECOVERY = recoveryEngineValue(recovery);
-  Object.assign(environment, { BLAMPC_FILM_RING: '0', BLAMPC_FILM_KEYFRAME_TICKS: '432001',
+  Object.assign(environment, { BLAMPC_FILM_RING: '0', BLAMPC_FILM_KEYFRAME_TICKS: request.viewer_profile_revision === 19 ? '540001' : '432001',
     BLAMPC_FILM_START_HOST: '1', BLAMPC_FILM_VIEW_DELIVERED: '1', BLAMPC_STATS_DIR: join(work, 'stats'),
     BLAMPC_FILM_DIR: join(work, 'films'), H1_EXPORT_HANDLE: '3',
     H1_EXPORT_METRICS: join(stage, 'engine-metrics.json') });
@@ -415,7 +416,7 @@ async function convertAttempt(options, opening) {
       if (!values['source-viewer-only']) rates.push(['30hz', Math.ceil(native.envelope.ticks / stride)]);
       if (values['source-viewer-only']) {
         assert.equal(encoding['30hz'], null);
-        assert.deepEqual(encoding.verification, { mode: [4, 5, 17].includes(request.viewer_profile_revision) ? 'inline-bounded-poses' : 'inline-lossless', [sourceKey]: native.envelope.ticks, '30hz': null });
+        assert.deepEqual(encoding.verification, { mode: [4, 5, 17, 19].includes(request.viewer_profile_revision) ? 'inline-bounded-poses' : 'inline-lossless', [sourceKey]: native.envelope.ticks, '30hz': null });
       }
       for (const [rate, count] of rates) {
         const replay = join(stage, 'candidate', `replay.${rate}.hsrdc`);

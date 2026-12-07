@@ -8,7 +8,7 @@ import {readRawPad} from './format3-pad.mjs';
 import {networkStorage} from './recorded-network.mjs';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 
-export async function packCompactStorage(index,tracks,entries,scratch,matchId,accountOptions={},maxSeats=4) {
+export async function packCompactStorage(index,tracks,entries,scratch,matchId,accountOptions={},maxSeats=4,maxTicks=432000) {
   const pins=new Map(index.map(e=>[e.id,e])),sources=new Map(entries.map(e=>[e.id,e]));
   const get=async id=>{const e=sources.get(id);assert.ok(e);const b=e.bytes??await readFile(e.path);assert.equal(b.length,pins.get(id).size_bytes);assert.equal(sha(b),pins.get(id).sha256);return b;};
   const derive=(id,storage,bytes)=>{const e=pins.get(id);assert.ok(e);assert.equal(bytes.length,e.size_bytes);assert.equal(sha(bytes),e.sha256,'derived entry differs');e.storage=storage;};
@@ -20,7 +20,7 @@ export async function packCompactStorage(index,tracks,entries,scratch,matchId,ac
       const blocks=networkStorage(bytes,pins.get(source),pins.get(t.network.entry),t.network.blocks);
       pins.get(t.network.entry).storage={kind:'network',source,blocks};
     }
-    if(t.pad){const p=readRawPad(await get(t.pad.original), maxSeats);for(const field of ['events','samples'])if(t.pad[field])derive(t.pad[field],{kind:'pad',source:t.pad.original,field},p[field]);}
+    if(t.pad){const p=readRawPad(await get(t.pad.original), maxSeats,maxTicks);for(const field of ['events','samples'])if(t.pad[field])derive(t.pad[field],{kind:'pad',source:t.pad.original,field},p[field]);}
     const accounts=new Map();
     for(const table of t.tables??[])if(table.count) {
       const kind=table.kind==='ledger'?'ledger':'account',source=kind==='ledger'?t.recorded_sections.ledger:t.alignment?.account_entry??t.account?.original;

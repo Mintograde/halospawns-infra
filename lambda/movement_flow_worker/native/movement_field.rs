@@ -23,7 +23,7 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 type Rows = BTreeMap<[i32; 4], [i64; 8]>;
 const SLOTS: usize = 16;
 const MAX_ROWS: usize = 160_000;
-const MAX_FRAMES: usize = 432_000;
+const MAX_FRAMES: usize = 540_000;
 const SCALE: f64 = 4096.;
 const MAX_SPEED: f64 = 16.;
 

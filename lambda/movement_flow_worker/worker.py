@@ -148,7 +148,7 @@ def host_range(options, source, revision):
     if not head.startswith(b"H1MV"):
         return 0, size, revision
     version, header_size, index_size, physical_size = struct.unpack_from("<4I", head, 8)
-    require(1 <= version <= 11 and head[:8] == f"H1MV{version:04d}".encode() and header_size == 64
+    require(1 <= version <= 12 and head[:8] == f"H1MV{version:04d}".encode() and header_size == 64
             and physical_size == size and 0 < index_size <= min(8 << 20, size-64), "match header")
     index = read_source(options, 64, index_size)
     digest = sha(index)
@@ -195,7 +195,7 @@ def game_products(job, directory, formats):
     require(rate in (30, 120) and source_rate in (30, 120) and source_rate % rate == 0, "clock")
     stride = source_rate // rate
     start = (int(source["start"] or 0) + stride-1) // stride
-    end = (int(source["end"]) + stride-1) // stride if source["end"] is not None else 432001
+    end = (int(source["end"]) + stride-1) // stride if source["end"] is not None else 540001
     clock = [source["format"], recipe, rate, stride, start, end, source["tick_count"] or 0]
     pinned_map = job.get("map_source") or {}
     evidence = [pinned_map.get("sha256"), pinned_map.get("size_bytes"), job.get("item_period"),

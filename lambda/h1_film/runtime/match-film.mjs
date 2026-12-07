@@ -1,4 +1,5 @@
 // Bounded MTCH inspection. Recorded trust labels remain claims until playback verifies each world.
+import {sourceTickLimit} from './film-limits.mjs';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
@@ -8,7 +9,7 @@ import {fnv1a} from './format3-codec.mjs';
 // Beta 6.1 blampc_film_bake.c::same_match treats zero as an absent ID. Keep
 // this format-level rule shared by later engines; old frozen recipes stay strict.
 export function matchFilmPolicy(exporterRevision) {
-  return {allowMissingClientMatchId:Number.isInteger(exporterRevision)&&exporterRevision>=27};
+  return {exporterRevision,allowMissingClientMatchId:Number.isInteger(exporterRevision)&&exporterRevision>=27};
 }
 
 export function recordedMatchIdsCompatible(a,b,{allowMissingClientMatchId=false}={}) {
@@ -87,7 +88,7 @@ export function inspectMatchFilm(bytes,policy={}) {
     assert.equal(u(offset+64),504,'Nested client match');
     for(const key of ['format','protocol_revision','tick_rate','map'])assert.equal(client[key],host[key],`Client ${key} differs`);
     assert.ok(recordedMatchIdsCompatible(client.match_id,host.match_id,policy),'Client match_id differs');
-    assert.ok(client.frame_count>0&&client.frame_count<=432000,'Invalid client frame count');
+    assert.ok(client.frame_count>0&&client.frame_count<=sourceTickLimit(host.protocol_revision,host.tick_rate,policy.exporterRevision ?? 0),'Invalid client frame count');
     parts.push({index:i,player:u(at),offset,size,account_offset:accountOffset,account_size:accountSize,
       inputs_trust:u(at+20),messages_trust:u(at+24),flags:u(at+28),
       reason:bytes.subarray(at+32,at+96).toString('utf8').split('\0')[0],rest,

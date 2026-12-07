@@ -44,7 +44,8 @@ export function validateCompactStorage(m,header) {
     ||(header.version===8&&m.schema==='halospawns.h1MatchReplay.v8')
     ||(header.version===9&&m.schema==='halospawns.h1MatchReplay.v9')
     ||(header.version===10&&m.schema==='halospawns.h1MatchReplay.v10')
-    ||(header.version===11&&m.schema==='halospawns.h1MatchReplay.v11'))?2147483648:LIMIT;
+    ||(header.version===11&&m.schema==='halospawns.h1MatchReplay.v11')
+    ||(header.version===12&&m.schema==='halospawns.h1MatchReplay.v12'))?2147483648:LIMIT;
   check(integer(m.logical_size_bytes,1,logicalLimit)&&logical===m.logical_size_bytes&&physical+header.body_offset===header.size_bytes,'container coverage differs');
 }
 
@@ -96,7 +97,7 @@ export function compactRangeReader(readRange,header,m,codecs,sha) {
       return join(parts,n);
     }
     const bytes=await cached(id,async()=>{
-      const out=await readRecordedTable(await whole(s.source),s,m.match_id,codecs,header.version===11?8:4);
+      const out=await readRecordedTable(await whole(s.source),s,m.match_id,codecs,header.version>=11?8:4,header.version===12?540000:432000);
       check(out.length===e.size_bytes&&await sha(out)===e.sha256,'derived entry hash differs');return out;
     });return bytes.subarray(at,at+n);
   }

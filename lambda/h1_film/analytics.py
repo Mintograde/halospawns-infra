@@ -175,7 +175,7 @@ def verified_products(directory: Path, *, film_sha256: str) -> tuple[dict, dict,
     ticks = envelope.get("ticks")
     if (
         type(ticks) is not int
-        or not 1 <= ticks <= 432000
+        or not 1 <= ticks <= (envelope["tick_rate"] * 4500 if report.get("exporter_revision") == 62 else 432000)
         or simulation.get("played_ticks") != ticks
         or simulation.get("seed_mismatches") != 0
         or simulation.get("hash_mismatches") != 0
@@ -217,7 +217,7 @@ def verified_products(directory: Path, *, film_sha256: str) -> tuple[dict, dict,
     ]
     if "30hz" in encoding and encoding["30hz"] is None:
         if report.get("reference") or encoding.get("verification") != {
-            "mode": "inline-bounded-poses" if encoding.get("viewer_profile_revision") in (4, 5, 17) else "inline-lossless",
+            "mode": "inline-bounded-poses" if encoding.get("viewer_profile_revision") in (4, 5, 17, 19) else "inline-lossless",
             source_rate_key(profile["tick_rate"]): ticks, "30hz": None,
         }:
             raise ValueError("Missing source-rate viewer verification")

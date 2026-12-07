@@ -1,6 +1,8 @@
 // Browser-safe range reader for the single-file H1 match replay container.
 // Each world retains the proven viewer-5 codec and its own clock and roster.
 import {validateCompactStorage,compactRangeReader} from './compact-storage.mjs';
+export const LONG_MATCH_REPLAY_SCHEMA='halospawns.h1MatchReplay.v12';
+export const LONG_MATCH_PROJECTION='f61362f2571fb85cf9b63d3b359a53beef8d2178102c6a1fcd58037c63433000';
 export const BETA9_MATCH_REPLAY_SCHEMA='halospawns.h1MatchReplay.v11';
 export const BETA9_MATCH_PROJECTION='a705bdc598e31ac810d8ffe7ad97413c1b5f32b00854606f1025538066623424';
 export const CAPPED_MATCH_REPLAY_SCHEMA='halospawns.h1MatchReplay.v10';
@@ -40,7 +42,7 @@ export function readMatchReplayHeader(bytes) {
   check(bytes.length===64,'invalid header size');
   const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
   const version=v.getUint32(8,true);
-  check([1,2,3,4,5,6,7,8,9,10,11].includes(version)&&new TextDecoder().decode(bytes.subarray(0,8))===`H1MV${String(version).padStart(4,'0')}`
+  check([1,2,3,4,5,6,7,8,9,10,11,12].includes(version)&&new TextDecoder().decode(bytes.subarray(0,8))===`H1MV${String(version).padStart(4,'0')}`
     &&v.getUint32(12,true)===64&&v.getUint32(24,true)===0&&v.getUint32(28,true)===0,'unsupported header');
   const manifest_bytes=v.getUint32(16,true),size_bytes=v.getUint32(20,true);
   check(integer(manifest_bytes,1,MATCH_REPLAY_MAX_MANIFEST)&&integer(size_bytes,64+manifest_bytes,MATCH_REPLAY_MAX_BYTES),'invalid bounds');
@@ -48,17 +50,19 @@ export function readMatchReplayHeader(bytes) {
     manifest_sha256:[...bytes.subarray(32,64)].map(b=>b.toString(16).padStart(2,'0')).join('')};
 }
 export function validateMatchReplay(m,header) {
-  const beta9=m?.schema===BETA9_MATCH_REPLAY_SCHEMA;
+  const long=m?.schema===LONG_MATCH_REPLAY_SCHEMA;
+  const beta9=long||m?.schema===BETA9_MATCH_REPLAY_SCHEMA;
+  const maxTicks=long?540000:432000;
   const capped=beta9||m?.schema===CAPPED_MATCH_REPLAY_SCHEMA;
   const variable=capped||m?.schema===TICK_RATE_MATCH_REPLAY_SCHEMA;
   const beta8=m?.schema===BETA8_MATCH_REPLAY_SCHEMA,large=variable||beta8||m?.schema===LARGE_MATCH_REPLAY_SCHEMA,beta7=large||m?.schema===BETA7_MATCH_REPLAY_SCHEMA,unsupported=beta7||m?.schema===UNSUPPORTED_MATCH_REPLAY_SCHEMA,roster=unsupported||m?.schema===ROSTER_MATCH_REPLAY_SCHEMA;
   const compact=roster||m?.schema===COMPACT_MATCH_REPLAY_SCHEMA,partial=compact||m?.schema===PARTIAL_MATCH_REPLAY_SCHEMA;
-  check((partial||m?.schema===MATCH_REPLAY_SCHEMA)&&header.version===(beta9?11:capped?10:variable?9:beta8?8:large?7:beta7?6:unsupported?5:roster?4:compact?3:partial?2:1)
+  check((partial||m?.schema===MATCH_REPLAY_SCHEMA)&&header.version===(long?12:beta9?11:capped?10:variable?9:beta8?8:large?7:beta7?6:unsupported?5:roster?4:compact?3:partial?2:1)
     &&hash.test(m.source_film_sha256)&&hash.test(m.raw_map_sha256),'invalid source');
   check((beta9?m.engine_profile==='h1-performance-beta9-p9871-wasm-v1':variable?['h1-performance-beta6-p9839-wasm-v1','h1-performance-beta7-p9844-wasm-v1','h1-performance-beta8-p9848-wasm-v1'].includes(m.engine_profile):m.engine_profile===(beta8?'h1-performance-beta8-p9848-wasm-v1':beta7?'h1-performance-beta7-p9844-wasm-v1':'h1-performance-beta6-p9839-wasm-v1'))&&hash.test(m.wasm_sha256)&&hash.test(m.glue_sha256),'invalid engine');
   check(/^[a-f0-9]{16}$/.test(m.match_id)&&m.match_id!=='0000000000000000'&&(variable?[30,120].includes(m.tick_rate):m.tick_rate===120)&&m.authoritative_track==='host','invalid match');
   check(m.sourceContract?.schema==='halospawns.viewerReplay.v1'&&m.sourceContract.profile==='frontend-default'
-    &&m.sourceContract.profile_revision===(beta9?16:capped?15:variable?14:beta8?13:large?12:beta7?11:unsupported?10:roster?9:compact?8:partial?7:6)&&m.sourceContract.projection_sha256===(beta9?BETA9_MATCH_PROJECTION:capped?CAPPED_MATCH_PROJECTION:variable?TICK_RATE_MATCH_PROJECTION:beta8?BETA8_MATCH_PROJECTION:large?LARGE_MATCH_PROJECTION:beta7?BETA7_MATCH_PROJECTION:unsupported?UNSUPPORTED_MATCH_PROJECTION:roster?ROSTER_MATCH_PROJECTION:compact?COMPACT_MATCH_PROJECTION:partial?PARTIAL_MATCH_PROJECTION:'17891e012b67f5b7e998cf1cc724a1728d18b3df5556559e90fc4ee47c0dc2c2'),
+    &&m.sourceContract.profile_revision===(long?18:beta9?16:capped?15:variable?14:beta8?13:large?12:beta7?11:unsupported?10:roster?9:compact?8:partial?7:6)&&m.sourceContract.projection_sha256===(long?LONG_MATCH_PROJECTION:beta9?BETA9_MATCH_PROJECTION:capped?CAPPED_MATCH_PROJECTION:variable?TICK_RATE_MATCH_PROJECTION:beta8?BETA8_MATCH_PROJECTION:large?LARGE_MATCH_PROJECTION:beta7?BETA7_MATCH_PROJECTION:unsupported?UNSUPPORTED_MATCH_PROJECTION:roster?ROSTER_MATCH_PROJECTION:compact?COMPACT_MATCH_PROJECTION:partial?PARTIAL_MATCH_PROJECTION:'17891e012b67f5b7e998cf1cc724a1728d18b3df5556559e90fc4ee47c0dc2c2'),
     'invalid source contract');
   check(Array.isArray(m.entries)&&m.entries.length>0&&m.entries.length<=512,'invalid entries');
   const entries=new Map();let end=0;
@@ -77,7 +81,7 @@ export function validateMatchReplay(m,header) {
   const worlds=new Set();
   for(const [i,t] of m.tracks.entries()) {
     check(t&&t.id===(i===0?'host':`client-${i-1}`)&&!ids.has(t.id)&&t.role===(i===0?'host':'client'),'invalid track identity');ids.add(t.id);
-    check(hash.test(t.source_film_sha256)&&integer(t.frame_count,1,432000)&&integer(t.first_update,0,2147051647),'invalid track coverage');
+    check(hash.test(t.source_film_sha256)&&integer(t.frame_count,1,maxTicks)&&integer(t.first_update,0,0x7fffffff-maxTicks),'invalid track coverage');
     if(partial)check(['available','unavailable'].includes(t.status),'invalid view status');
     else check(t.status===undefined&&t.failure===undefined,'unavailable views require revision 7');
     if(t.status==='unavailable') {
@@ -111,7 +115,7 @@ export function validateMatchReplay(m,header) {
     } else {
     check(t.failure===undefined,'verified world contains failure evidence');
     const world=entries.get(t.world);
-    check(world?.kind==='world'&&world.compression==='identity'&&t.viewer_revision===(beta9?17:5),'invalid world');
+    check(world?.kind==='world'&&world.compression==='identity'&&t.viewer_revision===(long?19:beta9?17:5),'invalid world');
     check(world.id===`${t.id}/world`&&!worlds.has(world.id),'duplicate world');worlds.add(world.id);
     check(t.verification?.seed_mismatches===0&&t.verification.hash_mismatches===0
       &&t.verification.played_ticks===t.frame_count&&integer(t.verification.hash_checks,1,40000),'unverified world');
@@ -151,14 +155,14 @@ export function validateMatchReplay(m,header) {
     }
     if(t.pad) {
       const p=t.pad;ref(p.original,'raw-pad');
-      check(integer(p.seats,1,beta9?8:4)&&p.stride===14&&integer(p.count,0,432000)&&integer(p.event_count,0,65536)&&p.event_size===16,'invalid pad');
+      check(integer(p.seats,1,beta9?8:4)&&p.stride===14&&integer(p.count,0,maxTicks)&&integer(p.event_count,0,65536)&&p.event_size===16,'invalid pad');
       if(p.count)check(ref(p.samples,'raw-pad').size_bytes===p.count*p.seats*14,'invalid pad samples');
       if(p.event_count)check(ref(p.events,'raw-pad').size_bytes===p.event_count*16,'invalid pad events');
     }
     if(i===0) continue;
     check(integer(t.recorded_own_player,0,15)&&typeof t.ends_early==='boolean','invalid client coverage');
     check([0,1,2].includes(t.recorded_trust?.inputs)&&[0,1,2].includes(t.recorded_trust?.messages),'invalid recorded trust');
-    check(Array.isArray(t.clocks)&&t.clocks.length<=432000,'missing client clock');
+    check(Array.isArray(t.clocks)&&t.clocks.length<=maxTicks,'missing client clock');
     let previous=-1;
     for(const c of t.clocks) {
       check(integer(c.frame,0,t.frame_count-1)&&c.frame>previous&&integer(c.game_tick,0,2147051647),'invalid client clock');previous=c.frame;

@@ -9,8 +9,9 @@ import {packCompactStorage} from './pack-compact-storage.mjs';
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 
 export async function writeMatchReplay(path,identity,tracks,entries) {
-  const version=identity.sourceContract.profile_revision-5;
-  assert.ok(Number.isInteger(version)&&version>=1&&version<=11,'Invalid match replay revision');
+  const revision=identity.sourceContract.profile_revision;
+  const version=revision===18?12:revision-5;
+  assert.ok(Number.isInteger(version)&&version>=1&&version<=12&&revision!==17,'Invalid match replay revision');
   const logicalLimit=version>=7?MATCH_REPLAY_MAX_LOGICAL_BYTES:MATCH_REPLAY_MAX_BYTES;
   let offset=0;
   const index=[];
@@ -50,7 +51,7 @@ export async function writeMatchReplay(path,identity,tracks,entries) {
   try {
   if(version>=3) {
     scratch=await mkdtemp(join(dirname(path),'.compact-'));
-    const packed=await packCompactStorage(index,tracks,entries,scratch,identity.match_id,{allowUnassignedPlayer:version>=6},version===11?8:4);
+    const packed=await packCompactStorage(index,tracks,entries,scratch,identity.match_id,{allowUnassignedPlayer:version>=6},version>=11?8:4,version===12?540000:432000);
     manifest.logical_size_bytes=offset;payload=packed.physical;offset=packed.size;
   } else payload=entries.map((e,i)=>({...e,...index[i]}));
   const raw=Buffer.from(JSON.stringify(manifest)),header=Buffer.alloc(64),size=64+raw.length+offset;
