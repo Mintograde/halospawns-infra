@@ -20,7 +20,7 @@ export function createReleaseManifest(registry, releaseId, imageDigest) {
       assert.equal(profile.port==='beta9',recipe.viewer_revision===16,'Beta 9 match recipe differs');
       if(profile.port==='beta9') {
         assert.equal(requirements.beta9,'halospawns.h1Beta9.v1');
-        assert.ok([56,57,58,59].includes(recipe.exporter_revision));
+        assert.ok([56,57,58,59,61].includes(recipe.exporter_revision));
       }
       if (recipe.exporter_revision === 60) {
         assert.notEqual(profile.port, 'beta9');

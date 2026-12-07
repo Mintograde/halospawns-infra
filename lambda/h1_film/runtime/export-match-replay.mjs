@@ -15,6 +15,20 @@ import {completedClientDesync} from './client-desync.mjs';
 import {preparePovRecovery,finishPovRecovery,recoveryEntryId} from './pov-recovery.mjs';
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 
+export function verifyAccountPlayer(accountPlayer, part, bytes, pad, exporterRevision) {
+  if (accountPlayer === part.player) return;
+  if (exporterRevision >= 61 && part.envelope.protocol_revision === 9871 && pad?.seats > 1) {
+    // Beta 9 labels the view by its first local player. Its account stores
+    // the last local player to shoot, take a hit, or pull the trigger.
+    const seats = bytes.readUInt32LE(476);
+    const firstPlayer = (seats >>> 16) & 255;
+    const localMask = seats & 0xffff;
+    const bothPlayers = (1 << part.player) | (1 << accountPlayer);
+    if (firstPlayer === part.player && localMask === pad.locals && (localMask & bothPlayers) === bothPlayers) return;
+  }
+  assert.equal(accountPlayer, part.player, 'Account player differs');
+}
+
 export async function exportMatchReplay({film,directory,hostWorld,hostWorldSha256,output,sourceContract}) {
   const report=JSON.parse(await readFile(join(directory,'report.json'),'utf8'));
   assert.ok(['simulation_and_encoding_verified','simulation_and_artifacts_verified'].includes(report.status));
@@ -196,7 +210,7 @@ export async function exportMatchReplay({film,directory,hostWorld,hostWorldSha25
     if(part.account_size) {
       const accountBytes=raw.subarray(part.account_offset,part.account_offset+part.account_size),account=readClientAccount(accountBytes,accountOptions);
       if(!(accountOptions.allowUnassignedPlayer&&account.own_player===-1))
-        assert.equal(account.own_player,part.player,'Account player differs');
+        verifyAccountPlayer(account.own_player, part, bytes, track.pad, report.exporter_revision);
       const account_entry=await add(`${c.id}/recorded/account`,'client-account',accountBytes);
       const clock=account.tables.find(t=>t.name==='clock');
       const rows=Array.from({length:clock.count},(_,i)=>[clock.bytes.readInt32LE(i*8),clock.bytes.readInt32LE(i*8+4)]);

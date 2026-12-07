@@ -2,6 +2,23 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readClientAccount,decodeAccountRows} from '../runtime/format3-diagnostics.mjs';
 import {TABLES} from '../runtime/diagnostics-codec.mjs';
+import {verifyAccountPlayer} from '../runtime/export-match-replay.mjs';
+
+test('a Beta 9 split-screen account can belong to another corroborated local seat', () => {
+  const part = {player:3, envelope:{protocol_revision:9871}};
+  const bytes = Buffer.alloc(504);
+  bytes.writeUInt32LE((3 << 16) | 0x18, 476);
+  const pad = {seats:2, locals:0x18};
+  verifyAccountPlayer(4, part, bytes, pad, 61);
+  verifyAccountPlayer(3, part, bytes, undefined, 59);
+  for (const [owner, entry, controllers, revision] of [
+    [4, part, pad, 59], [2, part, pad, 61], [4, {...part, player:2}, pad, 61],
+    [4, {...part, envelope:{protocol_revision:9848}}, pad, 61],
+    [4, part, undefined, 61], [4, part, {...pad, seats:1}, 61], [4, part, {...pad, locals:8}, 61],
+  ]) assert.throws(() => verifyAccountPlayer(owner, entry, bytes, controllers, revision), /Account player differs/);
+  bytes.writeUInt32LE((3 << 16) | 8, 476);
+  assert.throws(() => verifyAccountPlayer(4, part, bytes, {seats:2, locals:8}, 61), /Account player differs/);
+});
 
 function idleAccount(player=-1) {
   const bytes=Buffer.alloc(168);
