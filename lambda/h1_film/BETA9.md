@@ -247,3 +247,25 @@ the packaged result of Red 30, Blue 50. The CDN download passed the stored
 SHA-256 and byte-range checks. All 3,120 earlier replay selections retained
 their viewer and statistic hashes. [Dev game](https://dev.halospawns.com/games/8a84cf97-29cb-42cf-a2b8-c399f22a39a7)
 and [dev replay](https://dev.halospawns.com/viewer/replay/e3e819dc-80ba-4311-b60a-8abf52dd2e08).
+
+## Split-screen accounts and 75-minute recordings in dev
+
+The Weld match exposed a source distinction between the first local player and the
+player identified by the client account. The part header names caz in slot 3.
+The account names shay in slot 4. Exporter 61 accepts differing slots when the
+part identity, original local-player mask and decoded controller record confirm
+that both belong to the same machine. The original film produced a host world and
+two client worlds with 2,049 verified hashes. [Weld replay](https://dev.halospawns.com/viewer/replay/dfd26b08-0fd6-4e23-a329-dfdda794ecd8)
+
+The Hang 'Em High host recorded 461,871 frames at 120 Hz, exceeding the former
+432,000-frame limit. Exporter 62 uses match format 12, projection 18 and world
+projection 19. The new Beta 9 recipe admits up to 75 minutes at the recorded
+30 or 120 Hz. Its input, container, API and database checks retain an explicit
+bound. The full host and both client worlds passed 8,199 hashes, including all
+501 from the shorter 60,085-frame client. [Hang 'Em High replay](https://dev.halospawns.com/viewer/replay/59a811e1-6c7a-4e67-aeaa-f306851b3f41)
+
+Dev release `20261207-r2` is selected at policy 60 with API 390. Weld was
+recovered on `20261207-r1` at policy 59. The new intake requests are
+`7b2b306a-7a07-5734-8243-4f2507670c6c` and
+`af41c0c7-5fa0-5437-958d-a3bd64d7b74c`, respectively. Each references the
+original failed request and exact S3 source version.
