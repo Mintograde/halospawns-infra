@@ -8,7 +8,7 @@ resource "aws_cloudfront_function" "original_film_attachment" {
   runtime = "cloudfront-js-2.0"
   comment = "Download an original film with a safe filename and remove upload metadata."
   publish = true
-  code    = file("${path.module}/original-film-attachment.js")
+  code    = replace(file("${path.module}/original-film-attachment.js"), "\r\n", "\n")
 }
 
 # The public asset distribution has no origin grant for film uploads.
