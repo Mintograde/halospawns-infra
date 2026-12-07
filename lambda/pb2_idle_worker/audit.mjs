@@ -103,7 +103,8 @@ export async function audit(job,film,viewer,decodeChunk) {
   } else {
     host = {id:'host',role:'host',first_update:head.readUInt32LE(40),frame_count:frames};
     const n = head.readUInt32LE(108);
-    if (n) standalonePad = readRawPad(await film(head.readUInt32LE(104),n));
+    if (n) standalonePad = readRawPad(await film(head.readUInt32LE(104),n),
+      head.readUInt32LE(8) === 9871 ? 8 : 4, head.readUInt32LE(8) === 9871 ? job.rate * 4500 : 432000);
   }
   const manifest = match?.manifest ?? {tracks:[host]};
   const inputs = [];
@@ -113,7 +114,8 @@ export async function audit(job,film,viewer,decodeChunk) {
     const track = own ?? host;
     let pad = track === host ? standalonePad : null;
     if (!pad && track.pad?.original && track.pad.locals & (1<<p.slot) && !(track.pad.flags & 19))
-      pad = readRawPad(Buffer.from(await match.readEntry(track.pad.original)));
+      pad = readRawPad(Buffer.from(await match.readEntry(track.pad.original)),
+        match.header.version >= 11 ? 8 : 4, match.header.version === 12 ? job.rate * 4500 : 432000);
     const slots = pad ? localSlots(pad.locals) : [];
     if (!pad || !(pad.flags & 4) || pad.flags & 19 || slots.length !== pad.seats
         || !slots.includes(p.slot) || !pad.count) { result.coverage = 'partial'; continue; }

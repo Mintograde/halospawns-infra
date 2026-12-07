@@ -83,7 +83,8 @@ export async function inputProfiles(job, read) {
     };
     const rawPad = await section(104,128*1024*1024);
     if (!rawPad) return;
-    const pad = readRawPad(rawPad);
+    const beta9 = word(h,8) === 9871;
+    const pad = readRawPad(rawPad, beta9 ? 8 : 4, beta9 ? word(h,12) * 4500 : 432000);
     if (!pad.count || pad.flags & 2) return;
     const copy = Boolean(pad.flags & 16);
     let mask = pad.locals;
