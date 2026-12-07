@@ -118,6 +118,9 @@ locals {
       ASSET_CLOUDFRONT_KEY_PAIR_ID                = local.asset_delivery.key_pair_id
       ASSET_CLOUDFRONT_PRIVATE_KEY_PARAMETER_NAME = local.asset_delivery.private_key_parameter_name
     },
+    try(local.asset_delivery.original_film_base_url, null) == null ? {} : {
+      H1FILM_DOWNLOAD_BASE_URL = local.asset_delivery.original_film_base_url
+    },
     var.player_distribution_cache_enabled ? {
       PLAYER_DISTRIBUTION_CACHE_BUCKET = aws_s3_bucket.artifacts[0].bucket
     } : {},

@@ -332,6 +332,24 @@ resource "aws_cloudfront_origin_access_control" "uploads_oac" {
 data "aws_iam_policy_document" "cloudfront_to_s3_policy" {
   count = var.cdn.enabled ? 1 : 0
 
+  dynamic "statement" {
+    for_each = local.original_film_downloads ? [1] : []
+    content {
+      sid       = "SignedOriginalFilmVersionDownloads"
+      actions   = ["s3:GetObjectVersion"]
+      resources = ["${local.uploads_bucket_arn}/${local.pipelines.films.unprocessed_prefix}*"]
+      principals {
+        type        = "Service"
+        identifiers = ["cloudfront.amazonaws.com"]
+      }
+      condition {
+        test     = "StringEquals"
+        variable = "AWS:SourceArn"
+        values   = [aws_cloudfront_distribution.original_films[0].arn]
+      }
+    }
+  }
+
   statement {
     actions   = ["s3:GetObject", "s3:GetObjectVersion"]
     resources = local.asset_download_object_arns

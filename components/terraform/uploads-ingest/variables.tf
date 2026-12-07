@@ -212,6 +212,7 @@ variable "cdn" {
   description = "Asset CDN provisioning configuration. Keep enabled after setup; use asset_delivery_mode for switching. Private keys are externally managed in Parameter Store."
   type = object({
     enabled                    = optional(bool, true)
+    original_film_downloads    = optional(bool, false)
     domain_name                = optional(string)
     hosted_zone_id             = optional(string)
     hosted_zone_key            = optional(string)

@@ -32,6 +32,7 @@ output "asset_delivery" {
     mode                       = var.asset_delivery_mode
     base_url                   = var.cdn.enabled ? "https://${aws_cloudfront_distribution.s3_distribution[0].domain_name}" : null
     distribution_id            = var.cdn.enabled ? aws_cloudfront_distribution.s3_distribution[0].id : null
+    original_film_base_url     = local.original_film_downloads ? "https://${aws_cloudfront_distribution.original_films[0].domain_name}" : null
     key_pair_id                = var.cdn.enabled ? aws_cloudfront_public_key.main[0].id : null
     private_key_parameter_name = var.cdn.enabled ? local.upload_signing_private_key_parameter_name : null
     private_key_parameter_arn  = var.cdn.enabled ? local.upload_signing_private_key_parameter_arn : null

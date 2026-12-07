@@ -139,6 +139,8 @@ components:
           timestamp_tolerance_seconds: 300
     uploads-ingest:
       vars:
+        cdn:
+          original_film_downloads: true
         observability:
           enabled: true
           queue_age_threshold_seconds:

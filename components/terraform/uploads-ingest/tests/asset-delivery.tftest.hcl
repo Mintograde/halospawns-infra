@@ -115,6 +115,28 @@ run "signed" {
   }
 }
 
+run "signed_original_films_with_public_viewer_assets" {
+  state_key = "assets"
+  command   = plan
+  variables {
+    cdn                 = { original_film_downloads = true }
+    asset_delivery_mode = "cloudfront"
+    pipelines = {
+      films = { unprocessed_prefix = "films/unprocessed/", preserve_source_versions = true }
+    }
+  }
+  assert {
+    condition = (
+      length(aws_cloudfront_distribution.original_films[0].default_cache_behavior[0].trusted_key_groups) == 1 &&
+      length(aws_cloudfront_distribution.original_films[0].ordered_cache_behavior) == 0 &&
+      toset(aws_cloudfront_distribution.original_films[0].default_cache_behavior[0].allowed_methods) == toset(["GET", "HEAD"]) &&
+      length(aws_cloudfront_distribution.original_films[0].default_cache_behavior[0].function_association) == 1 &&
+      length(aws_cloudfront_distribution.s3_distribution[0].default_cache_behavior[0].trusted_key_groups) == 0
+    )
+    error_message = "Original film requests must always use signed, metadata-filtered delivery."
+  }
+}
+
 run "invalid_mode" {
   state_key = "assets"
   command   = plan
