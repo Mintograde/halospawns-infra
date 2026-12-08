@@ -37,6 +37,7 @@ MAX_RESIDENT_GROUP_ENTRIES = 650_000
 MAX_DECODED = 32 << 20
 MAX_STORED = 16 << 20
 MAX_SOURCE = 512 << 20
+MAX_LARGE_MATCH = 1024 << 20
 HASH = re.compile(r"[0-9a-f]{64}")
 LOG = logging.getLogger(__name__)
 LOG.setLevel(logging.INFO)
@@ -146,15 +147,20 @@ def host_range(options, source, revision):
     size = source["size_bytes"]
     head = read_source(options, 0, 64)
     if not head.startswith(b"H1MV"):
+        require(size <= MAX_SOURCE, "world size")
         return 0, size, revision
     version, header_size, index_size, physical_size = struct.unpack_from("<4I", head, 8)
-    require(1 <= version <= 12 and head[:8] == f"H1MV{version:04d}".encode() and header_size == 64
-            and physical_size == size and 0 < index_size <= min(8 << 20, size-64), "match header")
+    require(1 <= version <= 13 and head[:8] == f"H1MV{version:04d}".encode() and header_size == 64
+            and physical_size == size <= (MAX_LARGE_MATCH if version == 13 else MAX_SOURCE)
+            and 0 < index_size <= min(8 << 20, size-64), "match header")
     index = read_source(options, 64, index_size)
     digest = sha(index)
     require(digest == head[32:64].hex() and digest == source["manifest_sha256"], "match index hash")
     manifest = json.loads(index)
     require(manifest["authoritative_track"] == "host", "authoritative track")
+    if version == 13:
+        require(manifest["schema"] == "halospawns.h1MatchReplay.v13"
+                and manifest["sourceContract"]["profile_revision"] == 20, "large match contract")
     host = next(t for t in manifest["tracks"] if t["id"] == "host")
     require(host["role"] == "host" and host["verification"]["hash_mismatches"] == 0
             and host["verification"]["seed_mismatches"] == 0, "host verification")
@@ -168,7 +174,7 @@ def host_range(options, source, revision):
     else:
         offset = world["offset"]
     offset += 64 + index_size
-    require(0 < length <= size-offset and offset >= 64+index_size, "host range")
+    require(0 < length <= min(MAX_SOURCE, size-offset) and offset >= 64+index_size, "host range")
     return offset, length, world["sha256"]
 
 
@@ -183,7 +189,7 @@ def game_products(job, directory, formats):
     viewer = source["format"] == "viewer"
     prefix = os.environ["VIEWER_PREFIX" if viewer else "RECORDING_PREFIX"].rstrip("/") + "/"
     require(source["bucket"] == bucket and source["key"].startswith(prefix)
-            and 0 < source["size_bytes"] <= MAX_SOURCE, "source outside configured input")
+            and 0 < source["size_bytes"] <= (MAX_LARGE_MATCH if viewer else MAX_SOURCE), "source outside configured input")
     options = {"Bucket": bucket, "Key": source["key"]}
     if source["version"]:
         options["VersionId"] = source["version"]

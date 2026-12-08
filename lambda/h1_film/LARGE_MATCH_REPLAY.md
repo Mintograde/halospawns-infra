@@ -1,5 +1,15 @@
 # Large compact match replay recovery
 
+## Beta 9 physical file limit
+
+Match format v13 (viewer revision 20, exporter 63) accepts a physical file up to
+1 GiB. The upload and individual entry limits are 512 MiB, and the combined
+logical entries can occupy 2 GiB. Clients range-read the file and decode each
+world using viewer revision 19. Earlier match formats retain their original
+limits. Generate the v13 contracts with `tools/build-large-match-file-contract.mjs`.
+
+## Beta 7 logical size recovery
+
 The November 13, 2026 batch contains 47 host films: 27 successful uploads and
 20 failed eight-player Beta 7 uploads. Frozen inventory, source hashes, CloudWatch
 events and reproduction logs are in `.build/recent-failures-20261113/`.

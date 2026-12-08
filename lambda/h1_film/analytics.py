@@ -175,7 +175,7 @@ def verified_products(directory: Path, *, film_sha256: str) -> tuple[dict, dict,
     ticks = envelope.get("ticks")
     if (
         type(ticks) is not int
-        or not 1 <= ticks <= (envelope["tick_rate"] * 4500 if report.get("exporter_revision") == 62 else 432000)
+        or not 1 <= ticks <= (envelope["tick_rate"] * 4500 if report.get("exporter_revision") in (62, 63) else 432000)
         or simulation.get("played_ticks") != ticks
         or simulation.get("seed_mismatches") != 0
         or simulation.get("hash_mismatches") != 0

@@ -4,14 +4,14 @@ import {open,stat,mkdtemp,rm} from 'node:fs/promises';
 import {dirname,join,resolve} from 'node:path';
 import {createReadStream} from 'node:fs';
 import {sha256} from './engine-store.mjs';
-import {MATCH_REPLAY_MAX_BYTES,MATCH_REPLAY_MAX_LOGICAL_BYTES,validateMatchReplay,readMatchReplayHeader} from './match-replay.mjs';
+import {MATCH_REPLAY_MAX_BYTES,MATCH_REPLAY_MAX_LOGICAL_BYTES,matchFileLimit,validateMatchReplay,readMatchReplayHeader} from './match-replay.mjs';
 import {packCompactStorage} from './pack-compact-storage.mjs';
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 
 export async function writeMatchReplay(path,identity,tracks,entries) {
   const revision=identity.sourceContract.profile_revision;
-  const version=revision===18?12:revision-5;
-  assert.ok(Number.isInteger(version)&&version>=1&&version<=12&&revision!==17,'Invalid match replay revision');
+  const version=revision===20?13:revision===18?12:revision-5;
+  assert.ok(Number.isInteger(version)&&version>=1&&version<=13&&revision!==17&&revision!==19,'Invalid match replay revision');
   const logicalLimit=version>=7?MATCH_REPLAY_MAX_LOGICAL_BYTES:MATCH_REPLAY_MAX_BYTES;
   let offset=0;
   const index=[];
@@ -51,11 +51,11 @@ export async function writeMatchReplay(path,identity,tracks,entries) {
   try {
   if(version>=3) {
     scratch=await mkdtemp(join(dirname(path),'.compact-'));
-    const packed=await packCompactStorage(index,tracks,entries,scratch,identity.match_id,{allowUnassignedPlayer:version>=6},version>=11?8:4,version===12?540000:432000);
+    const packed=await packCompactStorage(index,tracks,entries,scratch,identity.match_id,{allowUnassignedPlayer:version>=6},version>=11?8:4,version>=12?540000:432000);
     manifest.logical_size_bytes=offset;payload=packed.physical;offset=packed.size;
   } else payload=entries.map((e,i)=>({...e,...index[i]}));
   const raw=Buffer.from(JSON.stringify(manifest)),header=Buffer.alloc(64),size=64+raw.length+offset;
-  assert.ok(size<=MATCH_REPLAY_MAX_BYTES,'Match replay exceeds physical file size limit');
+  assert.ok(size<=matchFileLimit(version),'Match replay exceeds physical file size limit');
   header.write(`H1MV${String(version).padStart(4,'0')}`);header.writeUInt32LE(version,8);header.writeUInt32LE(64,12);
   header.writeUInt32LE(raw.length,16);header.writeUInt32LE(size,20);Buffer.from(sha(raw),'hex').copy(header,32);
   validateMatchReplay(manifest,readMatchReplayHeader(header));

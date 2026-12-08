@@ -17,12 +17,14 @@ export function createReleaseManifest(registry, releaseId, imageDigest) {
     if(profile.port==='beta8') assert.equal(requirements.beta8,'halospawns.h1Beta8.v1');
     if(profile.port==='beta7') assert.equal(requirements.beta7,'halospawns.h1Beta7.v1');
     for (const recipe of recipes[profile.id]) {
-      assert.equal(profile.port==='beta9',[16,18].includes(recipe.viewer_revision),'Beta 9 match recipe differs');
+      assert.equal(profile.port==='beta9',[16,18,20].includes(recipe.viewer_revision),'Beta 9 match recipe differs');
       if(profile.port==='beta9') {
         assert.equal(recipe.exporter_revision===62,recipe.viewer_revision===18,'Extended match recipe differs');
-        if(recipe.viewer_revision===18) assert.equal(requirements.long_match_replay,'halospawns.h1MatchReplay.v12');
+        assert.equal(recipe.exporter_revision===63,recipe.viewer_revision===20,'Large file recipe differs');
+        if(recipe.viewer_revision===20) assert.equal(requirements.large_match_file,'halospawns.h1MatchReplay.v13');
+        if(recipe.viewer_revision===18||recipe.viewer_revision===20) assert.equal(requirements.long_match_replay,'halospawns.h1MatchReplay.v12');
         assert.equal(requirements.beta9,'halospawns.h1Beta9.v1');
-        assert.ok([56,57,58,59,61,62].includes(recipe.exporter_revision));
+        assert.ok([56,57,58,59,61,62,63].includes(recipe.exporter_revision));
       }
       if (recipe.exporter_revision === 60) {
         assert.notEqual(profile.port, 'beta9');
@@ -40,7 +42,7 @@ export function createReleaseManifest(registry, releaseId, imageDigest) {
       if(recipe.exporter_revision>=40) {
         assert.equal(requirements.tick_rates,"halospawns.h1TickRates.v1");
         if(recipe.exporter_revision<42) assert.ok(['beta4','beta5','beta6','beta7','beta8', 'beta9'].includes(profile.port));
-        if(['beta6','beta7','beta8', 'beta9'].includes(profile.port))assert.ok([14,15,16,18].includes(recipe.viewer_revision));
+        if(['beta6','beta7','beta8', 'beta9'].includes(profile.port))assert.ok([14,15,16,18,20].includes(recipe.viewer_revision));
       }
       if(recipe.viewer_revision===14)assert.ok(recipe.exporter_revision>=40);
       if(recipe.exporter_revision>=39)
@@ -50,7 +52,7 @@ export function createReleaseManifest(registry, releaseId, imageDigest) {
       if(recipe.exporter_revision>=45) assert.equal(requirements.sniper_zoom_reset,'halospawns.h1SniperZoomReset.v1');
       if(recipe.exporter_revision>=46 && ['beta6','beta7','beta8', 'beta9'].includes(profile.port)) {
         assert.equal(requirements.verified_pov_recovery,'halospawns.h1VerifiedPovRecovery.v1');
-        assert.ok([14,15,16,18].includes(recipe.viewer_revision));
+        assert.ok([14,15,16,18,20].includes(recipe.viewer_revision));
       }
       if(recipe.exporter_revision>=44) assert.equal(requirements.sniper_damage,'halospawns.h1SniperKills.v3');
       if(recipe.exporter_revision>=36 && ['beta5','beta6','beta7','beta8', 'beta9'].includes(profile.port)) {
@@ -79,7 +81,7 @@ export function createReleaseManifest(registry, releaseId, imageDigest) {
       if(profile.port==='beta8') assert.ok(recipe.exporter_revision === 60 ||
         (recipe.exporter_revision >= 35 && recipe.exporter_revision <= 55 && recipe.exporter_revision !== 41));
       if(recipe.viewer_revision<14)assert.equal(profile.port==='beta7',[11,12].includes(recipe.viewer_revision));
-      if(profile.port==='beta7')assert.equal(recipe.exporter_revision>=33,[12,14,15,16,18].includes(recipe.viewer_revision));
+      if(profile.port==='beta7')assert.equal(recipe.exporter_revision>=33,[12,14,15,16,18,20].includes(recipe.viewer_revision));
       if(recipe.viewer_revision===12)assert.equal(requirements.large_match_replay,'halospawns.h1MatchReplay.v7');
       assert.ok(recipe.exporter_revision === 1 || registry.exporters.some(exporter =>
         exporter.engine_profile === profile.id && exporter.revision === recipe.exporter_revision));
@@ -94,7 +96,7 @@ export function createReleaseManifest(registry, releaseId, imageDigest) {
       }
       if(recipe.exporter_revision>=24)
         assert.equal(requirements.three_shot_headshot,'halospawns.h1GameplayMetrics.v1');
-      assert.ok([2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18].includes(recipe.viewer_revision));
+      assert.ok([2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20].includes(recipe.viewer_revision));
       if(['beta6','beta7','beta8', 'beta9'].includes(profile.port)) {
         assert.equal(recipe.exporter_revision>=16,recipe.viewer_revision>=7);
         assert.equal(recipe.exporter_revision>=17,recipe.viewer_revision>=8);

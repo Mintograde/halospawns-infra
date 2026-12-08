@@ -15,7 +15,8 @@ async function control(operation, fields = {}) {
 
 async function objectReader(ref) {
   assert.ok(ref.s3_bucket === bucket && ref.s3_key.startsWith(process.env.VIEWER_PREFIX+'/')
-    && !ref.s3_key.includes('/clips/') && ref.size_bytes <= 512*1024*1024);
+    && !ref.s3_key.includes('/clips/') && Number.isSafeInteger(ref.size_bytes) && ref.size_bytes > 0
+    && ref.size_bytes <= (ref.profile_revision === 20 ? 1024 : 512) * 1024 * 1024);
   const location = {Bucket:bucket,Key:ref.s3_key};
   if (ref.s3_version_id) location.VersionId = ref.s3_version_id;
   else {

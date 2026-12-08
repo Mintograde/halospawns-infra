@@ -53,9 +53,9 @@
         "max_players": 16
       },
       "h1-performance-beta9-p9871-wasm-v1": {
-        "exporter_revision": 62,
+        "exporter_revision": 63,
         "analytics_revision": 5,
-        "viewer_revision": 18,
+        "viewer_revision": 20,
         "max_players": 16
       }
     },
@@ -1112,6 +1112,12 @@
           "analytics_revision": 5,
           "viewer_revision": 18,
           "max_players": 16
+        },
+        {
+          "exporter_revision": 63,
+          "analytics_revision": 5,
+          "viewer_revision": 20,
+          "max_players": 16
         }
       ]
     },
@@ -1157,7 +1163,8 @@
       "beta9": "halospawns.h1Beta9.v1",
       "native_kill_awards": "halospawns.h1NativeKillAwards.v1",
       "reconstructed_sticks": "halospawns.h1StuckGrenades.v1",
-      "long_match_replay": "halospawns.h1MatchReplay.v12"
+      "long_match_replay": "halospawns.h1MatchReplay.v12",
+      "large_match_file": "halospawns.h1MatchReplay.v13"
     },
     "client_view_recipes": {
       "h1-performance-beta5-p9818-wasm-v1": [
@@ -2438,6 +2445,13 @@
     {
       "engine_profile": "h1-performance-beta9-p9871-wasm-v1",
       "revision": 62,
+      "transport_contract": "HSFT0002",
+      "wasm_sha256": "558f6b277a6aee383c85392a78d1d3ee94a079ef02fd12525d6c4284b240f4eb",
+      "glue_sha256": "a96b2e7b919dfb55a554f72dbbe51f7815c65bc11b65793861f89499bcfba333"
+    },
+    {
+      "engine_profile": "h1-performance-beta9-p9871-wasm-v1",
+      "revision": 63,
       "transport_contract": "HSFT0002",
       "wasm_sha256": "558f6b277a6aee383c85392a78d1d3ee94a079ef02fd12525d6c4284b240f4eb",
       "glue_sha256": "a96b2e7b919dfb55a554f72dbbe51f7815c65bc11b65793861f89499bcfba333"

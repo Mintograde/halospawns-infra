@@ -37,13 +37,13 @@ export async function exportMatchReplay({film,directory,hostWorld,hostWorldSha25
   const converted=JSON.parse(await readFile(join(directory,'match-tracks.json'),'utf8'));
   assert.equal(converted.source_film_sha256,match.sha256);
   assert.equal(converted.tracks.length,match.parts.length);
-  const partial=[7,8,9,10,11,12,13,14,15,16,18].includes(sourceContract.profile_revision);
+  const partial=[7,8,9,10,11,12,13,14,15,16,18,20].includes(sourceContract.profile_revision);
   const accountOptions={allowUnassignedPlayer:report.envelope.protocol_revision>=9844};
   assert.equal(report.exporter_revision>=16,partial,'Match policy differs from recipe');
   assert.equal(report.exporter_revision>=17,sourceContract.profile_revision>=8,'Match storage differs from recipe');
   assert.equal(report.exporter_revision>=18,sourceContract.profile_revision>=9,'Match roster policy differs from recipe');
   assert.equal(report.exporter_revision>=22,sourceContract.profile_revision>=10,'Match client build policy differs from recipe');
-  assert.equal(report.engine_profile==='h1-performance-beta9-p9871-wasm-v1',[16,18].includes(sourceContract.profile_revision),'Beta 9 requires its match reader');
+  assert.equal(report.engine_profile==='h1-performance-beta9-p9871-wasm-v1',[16,18,20].includes(sourceContract.profile_revision),'Beta 9 requires its match reader');
   assert.equal(report.exporter_revision>=50,sourceContract.profile_revision>=15,'Capped network policy differs from recipe');
   if(sourceContract.profile_revision>=14) assert.ok(report.exporter_revision>=40,'Recorded rate requires exporter 40');
   else {
@@ -58,8 +58,10 @@ export async function exportMatchReplay({film,directory,hostWorld,hostWorldSha25
   // of intermediate data in memory instead of writing and rereading it.
   let bufferedBytes=0;
   const bufferLimit=128*1024*1024;
-  const long = sourceContract.profile_revision === 18;
-  assert.equal(long,report.exporter_revision===62,'Extended match differs from recipe');
+  const largeFile = sourceContract.profile_revision === 20;
+  const long = largeFile || sourceContract.profile_revision === 18;
+  assert.equal(long,report.exporter_revision>=62,'Extended match differs from recipe');
+  assert.equal(largeFile,report.exporter_revision===63,'Large match file differs from recipe');
   const worldRevision = long ? 19 : sourceContract.profile_revision === 16 ? 17 : 5;
   const compact = sourceContract.profile_revision >= 8;
   async function add(id,kind,bytes,extra={}) {

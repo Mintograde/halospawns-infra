@@ -24,6 +24,7 @@ VIEWER_ARTIFACT_KIND = "viewer_replay_delta"
 VIEWER_DELTA_FORMAT = "halospawns.viewerReplayDelta.v1"
 VIEWER_CONTAINER_VERSION = 1
 VIEWER_CONTRACT_PINS = {
+    20: ("351ae804f1a4ea0f25bf58fc01e21038423cecec97b4854a5e2fd324f297d4df", "888344003ecf4e7b0116237d982ecfb11f315f87a0783afbb6b0cb3373ac16a4"),
     18: ("f61362f2571fb85cf9b63d3b359a53beef8d2178102c6a1fcd58037c63433000", "adc1abc10a633ae9cc05d1840c9488c03d33d6a6c0340c559e34d35df50b1db4"),
     19: ("e33342ca7a72a9b2f2a90acb70bbe642a4a46762224857e7ace2f3bdfeeb19b6", "253c1262569d03bc8c229af4fd7aa7196d333ed00901dbed97c6a11b83c4a4bb"),
     17: ("ced7929843dde0d07cc8bbb339b6ac5512b59703c3f6db24b36c39752df6cece", "e63b3096ded091ac986eea1816102d8277876e68c6932bc0ef0b2dcd01be8275"),
@@ -165,6 +166,8 @@ class PinnedViewerContract:
 
     @property
     def encoding_sha256(self) -> str:
+        if self.revision == 20:
+            return "67131fa326ea9a57d0493802cf1ea45a41ce9756d5a3db9f301b538213eaa478"
         if self.revision == 18:
             return "d703d5e029257ea3d279687cc64e00b8a5c3c4634672e0265962bb4ebd300be1"
         if self.revision == 16:
@@ -362,8 +365,8 @@ def _load_pinned_contract(revision: int) -> PinnedViewerContract:
             format="halospawns.viewerReplayDelta.v2", container_version=2,
             encoding_sha256=VIEWER_POSE_16_ENCODING_SHA256 if revision in (5, 17, 19) else VIEWER_POSE_ENCODING_SHA256,
         )
-    if revision in (6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18):
-        version = 12 if revision == 18 else revision - 5
+    if revision in (6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20):
+        version = {18: 12, 20: 13}.get(revision, revision - 5)
         expected_supported_encoding.update(
             format=f"halospawns.h1MatchReplay.v{version}", container_version=version,
             encoding_sha256={6: VIEWER_MATCH_ENCODING_SHA256, 7: VIEWER_PARTIAL_MATCH_ENCODING_SHA256,
@@ -374,6 +377,7 @@ def _load_pinned_contract(revision: int) -> PinnedViewerContract:
                              12: VIEWER_LARGE_MATCH_ENCODING_SHA256,
                              13: VIEWER_BETA8_MATCH_ENCODING_SHA256,
                              14: "2949fa348e086bc65f8e155c0b9a5953be6b4386b29e4f59481c846784355764",
+                             20: "67131fa326ea9a57d0493802cf1ea45a41ce9756d5a3db9f301b538213eaa478",
                              18: "d703d5e029257ea3d279687cc64e00b8a5c3c4634672e0265962bb4ebd300be1",
                              16: "92c84273dd774233ab742662384ec706cc0596bb917d5e7f19f1af240cdec715",
                              15: "37663b3b4fa91ef0d4b0a499053f498af9145fb3aac118864a0a9ded3cf9e164"}[revision],
@@ -388,7 +392,7 @@ def _load_pinned_contract(revision: int) -> PinnedViewerContract:
         raise ViewerDeltaError("Pinned viewer delta encoding hash mismatch")
     if manifest_hash != manifest_pin:
         raise ViewerDeltaError("Pinned viewer manifest schema hash mismatch")
-    if revision in (6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18):
+    if revision in (6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20):
         return PinnedViewerContract(projection, schema, encoding, manifest_schema)
     runtime_encoding = {
         "media_type": encoding.get("media_type"),

@@ -1,6 +1,8 @@
 // Browser-safe range reader for the single-file H1 match replay container.
 // Each world retains the proven viewer-5 codec and its own clock and roster.
 import {validateCompactStorage,compactRangeReader} from './compact-storage.mjs';
+export const LARGE_MATCH_FILE_SCHEMA='halospawns.h1MatchReplay.v13';
+export const LARGE_MATCH_FILE_PROJECTION='351ae804f1a4ea0f25bf58fc01e21038423cecec97b4854a5e2fd324f297d4df';
 export const LONG_MATCH_REPLAY_SCHEMA='halospawns.h1MatchReplay.v12';
 export const LONG_MATCH_PROJECTION='f61362f2571fb85cf9b63d3b359a53beef8d2178102c6a1fcd58037c63433000';
 export const BETA9_MATCH_REPLAY_SCHEMA='halospawns.h1MatchReplay.v11';
@@ -26,7 +28,11 @@ export const MATCH_REPLAY_MAGIC='H1MV0001';
 export const PARTIAL_MATCH_REPLAY_SCHEMA='halospawns.h1MatchReplay.v2';
 export const PARTIAL_MATCH_PROJECTION='e19c41417dd3c4e6843037a94fb8d993e4861bfd6d345a9965f82b4ed8effdbb';
 export const MATCH_REPLAY_HEADER_BYTES=64;
+// Individual entries and older match files are limited to 512 MiB.
 export const MATCH_REPLAY_MAX_BYTES=512*1024*1024;
+export function matchFileLimit(version) {
+  return version === 13 ? 1024 ** 3 : MATCH_REPLAY_MAX_BYTES;
+}
 export const MATCH_REPLAY_MAX_LOGICAL_BYTES=2*1024*1024*1024;
 export const MATCH_REPLAY_MAX_MANIFEST=8*1024*1024;
 const hash=/^[a-f0-9]{64}$/;
@@ -42,27 +48,28 @@ export function readMatchReplayHeader(bytes) {
   check(bytes.length===64,'invalid header size');
   const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
   const version=v.getUint32(8,true);
-  check([1,2,3,4,5,6,7,8,9,10,11,12].includes(version)&&new TextDecoder().decode(bytes.subarray(0,8))===`H1MV${String(version).padStart(4,'0')}`
+  check([1,2,3,4,5,6,7,8,9,10,11,12,13].includes(version)&&new TextDecoder().decode(bytes.subarray(0,8))===`H1MV${String(version).padStart(4,'0')}`
     &&v.getUint32(12,true)===64&&v.getUint32(24,true)===0&&v.getUint32(28,true)===0,'unsupported header');
   const manifest_bytes=v.getUint32(16,true),size_bytes=v.getUint32(20,true);
-  check(integer(manifest_bytes,1,MATCH_REPLAY_MAX_MANIFEST)&&integer(size_bytes,64+manifest_bytes,MATCH_REPLAY_MAX_BYTES),'invalid bounds');
+  check(integer(manifest_bytes,1,MATCH_REPLAY_MAX_MANIFEST)&&integer(size_bytes,64+manifest_bytes,matchFileLimit(version)),'invalid bounds');
   return {version,manifest_bytes,size_bytes,body_offset:64+manifest_bytes,
     manifest_sha256:[...bytes.subarray(32,64)].map(b=>b.toString(16).padStart(2,'0')).join('')};
 }
 export function validateMatchReplay(m,header) {
-  const long=m?.schema===LONG_MATCH_REPLAY_SCHEMA;
+  const largeFile=m?.schema===LARGE_MATCH_FILE_SCHEMA;
+  const long=largeFile||m?.schema===LONG_MATCH_REPLAY_SCHEMA;
   const beta9=long||m?.schema===BETA9_MATCH_REPLAY_SCHEMA;
   const maxTicks=long?540000:432000;
   const capped=beta9||m?.schema===CAPPED_MATCH_REPLAY_SCHEMA;
   const variable=capped||m?.schema===TICK_RATE_MATCH_REPLAY_SCHEMA;
   const beta8=m?.schema===BETA8_MATCH_REPLAY_SCHEMA,large=variable||beta8||m?.schema===LARGE_MATCH_REPLAY_SCHEMA,beta7=large||m?.schema===BETA7_MATCH_REPLAY_SCHEMA,unsupported=beta7||m?.schema===UNSUPPORTED_MATCH_REPLAY_SCHEMA,roster=unsupported||m?.schema===ROSTER_MATCH_REPLAY_SCHEMA;
   const compact=roster||m?.schema===COMPACT_MATCH_REPLAY_SCHEMA,partial=compact||m?.schema===PARTIAL_MATCH_REPLAY_SCHEMA;
-  check((partial||m?.schema===MATCH_REPLAY_SCHEMA)&&header.version===(long?12:beta9?11:capped?10:variable?9:beta8?8:large?7:beta7?6:unsupported?5:roster?4:compact?3:partial?2:1)
+  check((partial||m?.schema===MATCH_REPLAY_SCHEMA)&&header.version===(largeFile?13:long?12:beta9?11:capped?10:variable?9:beta8?8:large?7:beta7?6:unsupported?5:roster?4:compact?3:partial?2:1)
     &&hash.test(m.source_film_sha256)&&hash.test(m.raw_map_sha256),'invalid source');
   check((beta9?m.engine_profile==='h1-performance-beta9-p9871-wasm-v1':variable?['h1-performance-beta6-p9839-wasm-v1','h1-performance-beta7-p9844-wasm-v1','h1-performance-beta8-p9848-wasm-v1'].includes(m.engine_profile):m.engine_profile===(beta8?'h1-performance-beta8-p9848-wasm-v1':beta7?'h1-performance-beta7-p9844-wasm-v1':'h1-performance-beta6-p9839-wasm-v1'))&&hash.test(m.wasm_sha256)&&hash.test(m.glue_sha256),'invalid engine');
   check(/^[a-f0-9]{16}$/.test(m.match_id)&&m.match_id!=='0000000000000000'&&(variable?[30,120].includes(m.tick_rate):m.tick_rate===120)&&m.authoritative_track==='host','invalid match');
   check(m.sourceContract?.schema==='halospawns.viewerReplay.v1'&&m.sourceContract.profile==='frontend-default'
-    &&m.sourceContract.profile_revision===(long?18:beta9?16:capped?15:variable?14:beta8?13:large?12:beta7?11:unsupported?10:roster?9:compact?8:partial?7:6)&&m.sourceContract.projection_sha256===(long?LONG_MATCH_PROJECTION:beta9?BETA9_MATCH_PROJECTION:capped?CAPPED_MATCH_PROJECTION:variable?TICK_RATE_MATCH_PROJECTION:beta8?BETA8_MATCH_PROJECTION:large?LARGE_MATCH_PROJECTION:beta7?BETA7_MATCH_PROJECTION:unsupported?UNSUPPORTED_MATCH_PROJECTION:roster?ROSTER_MATCH_PROJECTION:compact?COMPACT_MATCH_PROJECTION:partial?PARTIAL_MATCH_PROJECTION:'17891e012b67f5b7e998cf1cc724a1728d18b3df5556559e90fc4ee47c0dc2c2'),
+    &&m.sourceContract.profile_revision===(largeFile?20:long?18:beta9?16:capped?15:variable?14:beta8?13:large?12:beta7?11:unsupported?10:roster?9:compact?8:partial?7:6)&&m.sourceContract.projection_sha256===(largeFile?LARGE_MATCH_FILE_PROJECTION:long?LONG_MATCH_PROJECTION:beta9?BETA9_MATCH_PROJECTION:capped?CAPPED_MATCH_PROJECTION:variable?TICK_RATE_MATCH_PROJECTION:beta8?BETA8_MATCH_PROJECTION:large?LARGE_MATCH_PROJECTION:beta7?BETA7_MATCH_PROJECTION:unsupported?UNSUPPORTED_MATCH_PROJECTION:roster?ROSTER_MATCH_PROJECTION:compact?COMPACT_MATCH_PROJECTION:partial?PARTIAL_MATCH_PROJECTION:'17891e012b67f5b7e998cf1cc724a1728d18b3df5556559e90fc4ee47c0dc2c2'),
     'invalid source contract');
   check(Array.isArray(m.entries)&&m.entries.length>0&&m.entries.length<=512,'invalid entries');
   const entries=new Map();let end=0;

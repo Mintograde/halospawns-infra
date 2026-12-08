@@ -115,7 +115,7 @@ export async function audit(job,film,viewer,decodeChunk) {
     let pad = track === host ? standalonePad : null;
     if (!pad && track.pad?.original && track.pad.locals & (1<<p.slot) && !(track.pad.flags & 19))
       pad = readRawPad(Buffer.from(await match.readEntry(track.pad.original)),
-        match.header.version >= 11 ? 8 : 4, match.header.version === 12 ? job.rate * 4500 : 432000);
+        match.header.version >= 11 ? 8 : 4, match.header.version >= 12 ? job.rate * 4500 : 432000);
     const slots = pad ? localSlots(pad.locals) : [];
     if (!pad || !(pad.flags & 4) || pad.flags & 19 || slots.length !== pad.seats
         || !slots.includes(p.slot) || !pad.count) { result.coverage = 'partial'; continue; }

@@ -64,3 +64,20 @@ test('Beta 8 retains the 2 GiB logical limit with strict source binding',()=>{
  manifest.engine_profile='h1-performance-beta7-p9844-wasm-v1';
  assert.throws(()=>validateMatchReplay(manifest,header),/engine/);
 });
+
+test('only v13 admits a physical file through 1 GiB', () => {
+  function header(version, bytes) {
+    const raw = Buffer.alloc(64);
+    raw.write('H1MV' + String(version).padStart(4, '0'));
+    raw.writeUInt32LE(version, 8);
+    raw.writeUInt32LE(64, 12);
+    raw.writeUInt32LE(1, 16);
+    raw.writeUInt32LE(bytes, 20);
+    return readMatchReplayHeader(raw);
+  }
+  assert.equal(header(12, FILE).size_bytes, FILE);
+  assert.throws(() => header(12, FILE + 1), /bounds/);
+  assert.equal(header(13, FILE + 1).size_bytes, FILE + 1);
+  assert.equal(header(13, 2 * FILE).size_bytes, 2 * FILE);
+  assert.throws(() => header(13, 2 * FILE + 1), /bounds/);
+});

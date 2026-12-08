@@ -1,5 +1,5 @@
 {
-  "$comment": "Generated from API schemas/h1films.py SHA256 b6e4e76bf6ca2134c1451f7f8b9cc6d0a1eba0d25d29051c5448dfdea2e411e5",
+  "$comment": "Generated from API schemas/h1films.py SHA256 ef5e2057979b04b7f77d08a057df5a51b5751e39b60498bbc5c03473fd4c8bb8",
   "$defs": {
     "H1CappedNetworkFailure": {
       "additionalProperties": false,
@@ -231,7 +231,7 @@
           "type": "integer"
         },
         "viewer_revision": {
-          "maximum": 18,
+          "maximum": 20,
           "minimum": 1,
           "title": "Viewer Revision",
           "type": "integer"
@@ -431,7 +431,8 @@
             "halospawns.h1MatchReplay.v9",
             "halospawns.h1MatchReplay.v10",
             "halospawns.h1MatchReplay.v11",
-            "halospawns.h1MatchReplay.v12"
+            "halospawns.h1MatchReplay.v12",
+            "halospawns.h1MatchReplay.v13"
           ],
           "title": "Schema",
           "type": "string"
