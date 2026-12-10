@@ -44,6 +44,19 @@ pull produced no hit report. His second pull was scoped and produced the
 accepted headshot on Mythic Bot, combat event 20. The clip keeps its double
 kill. [Derelict clip](https://dev.halospawns.com/clips/bf9d1a56-ec0e-492e-b53b-75d84eec3e01?game_id=4d965b89-22ab-46a5-93c0-011b708a1a80)
 
+The December 10 dev audit checked all 1,256 kill-feed no-scopes in 477 games.
+The shooter's recording identified 140 scoped finishers across 120 games.
+Of these, 129 matched a linked trigger pull and 11 matched an accepted impact.
+The audit kept 943 recorded unzoomed kills and all 173 supported only by the
+kill feed. Dev release `20261210-r1`, policy 62, corrected those 120 games.
+Thirteen existing clips lost the no-scope tag. A fourteenth kept it for a
+different, verified unzoomed shot in the same clip.
+
+The default PB2 2v2 leaderboard went from 2,929 to 2,815 no-scopes across the
+same 2,966 games and 30,353 sniper kills. In that cohort db went from 59 to
+54 no-scopes and kept all 964 sniper kills. His Derelict match accounts for
+one correction.
+
 ## Recovering missing zoom and weapon evidence
 
 Exporter 43 also accepts a shooter's recording whose complete simulation passed
