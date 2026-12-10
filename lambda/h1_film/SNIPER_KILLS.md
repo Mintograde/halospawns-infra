@@ -39,18 +39,19 @@ keeps the evidence method for the killing round. If its zoom is unknown and
 the host marked the sniper kill as a no-scope, it still counts with method
 `kill_feed`. The same event classification feeds player totals and clip tags.
 
-In the Derelict clip `bf9d1a56-ec0e-492e-b53b-75d84eec3e01`, db's first sniper
-pull produced no hit report. His second pull was scoped and produced the
-accepted headshot on Mythic Bot, combat event 20. The clip keeps its double
-kill. [Derelict clip](https://dev.halospawns.com/clips/bf9d1a56-ec0e-492e-b53b-75d84eec3e01?game_id=4d965b89-22ab-46a5-93c0-011b708a1a80)
+On Derelict, db's first sniper pull produced no hit report. His second pull
+was scoped and produced the accepted headshot on Mythic Bot, combat event 20.
+The double kill still counts in the game. Its automatic clip was removed when
+it lost its only qualifier. [Watch the play in the full replay](https://dev.halospawns.com/viewer/replay/262efbf9-a67e-4f5b-b0b2-299511ba9366?tick=13738&playerSlot=0&camera=0&autoplay=0&speed=0.25)
 
 The December 10 dev audit checked all 1,256 kill-feed no-scopes in 477 games.
 The shooter's recording identified 140 scoped finishers across 120 games.
 Of these, 129 matched a linked trigger pull and 11 matched an accepted impact.
 The audit kept 943 recorded unzoomed kills and all 173 supported only by the
 kill feed. Dev release `20261210-r1`, policy 62, corrected those 120 games.
-Thirteen existing clips lost the no-scope tag. A fourteenth kept it for a
-different, verified unzoomed shot in the same clip.
+Thirteen automatic clips had only the double-kill tag after correction and
+were removed from dev. A fourteenth kept its share link because the other
+kill was a verified no-scope. [Kaiser's double kill](https://dev.halospawns.com/clips/38ce8d03-6ba4-48a1-aab2-789be9a25bb8?game_id=c6fb3998-5034-4e35-a702-40b749fdebbb)
 
 The default PB2 2v2 leaderboard went from 2,929 to 2,815 no-scopes across the
 same 2,966 games and 30,353 sniper kills. In that cohort db went from 59 to

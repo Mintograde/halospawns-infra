@@ -82,6 +82,12 @@ shot-time no-scope or double-melee evidence. Each clip records the triggering
 event indices and source ticks and includes up to three seconds before the first
 kill and four seconds after the last.
 
+If the shooter's recording proves that a previously tagged no-scope was fired
+zoomed, discovery corrects that kill. When this leaves an automatic double
+without a qualifying kill, discovery deletes the clip and its share link
+expires. A different qualifying kill in the sequence preserves the link.
+The Beta 9 kill-feed indicator still counts when shot-time zoom is unavailable.
+
 The worker refreshes older clips when a client view becomes available or an
 automatic highlight needs its shorter lead-in. It publishes the replacement
 at the existing share link after verification. Player-selected boundaries are
