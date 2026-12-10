@@ -487,7 +487,7 @@ async function convertAttempt(options, opening) {
       encoding.native_analytics.sniper = await buildSniperKills(stage, values.film, encoding,
         Boolean(report.match_tracks), profile.exporter_revision,supplements);
       if (feedWeapons) encoding.native_analytics.sniper = applySniperFeed(
-        encoding.native_analytics.sniper, encoding.native_analytics.combat, feedWeapons);
+        encoding.native_analytics.sniper, encoding.native_analytics.combat, feedWeapons, profile.exporter_revision);
     }
     if (analyticsRevision === 5 || (values.analytics && profile.exporter_revision >= 32))
       await save(encodingPath,encoding);

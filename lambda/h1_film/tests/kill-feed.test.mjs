@@ -23,10 +23,26 @@ test('PGCR credit and death icons share one credited death across views and weap
     assert.equal(scorer.estimates,undefined);
     assert.equal(other.value,0);
   }
-  const sniper = applySniperFeed({kills:[], excluded:[], recovered_weapons:[]}, {deaths}, feedWeapons);
+  const sniper = applySniperFeed({kills:[], excluded:[], recovered_weapons:[]}, {deaths}, feedWeapons, 64);
   assert.deepEqual(sniper.kills, [{event_index:1,zoom:'unzoomed',method:'kill_feed'},
     {event_index:4,zoom:'unknown',method:'unavailable'}]);
   assert.deepEqual(sniper.recovered_weapons,[1,4]);
   assert.throws(() => nativeKillAwards({...args,events:events.slice(1)}),/Missing native death/);
   assert.equal(nativeKillAwards({...args,partialRecording:true}).gameplay.metrics[0].players[0].value,null);
+});
+
+test('a marked rifle uses the zoom on the killing shot, falling back to the icon for missing evidence', () => {
+  // Derelict event 20: the first (unzoomed) pull had no hit report.
+  // The accepted headshot belonged to the second, scoped pull.
+  const shots = [
+    {event_index:20, zoom:'zoomed', method:'client_pull'},
+    {event_index:21, zoom:'unzoomed', method:'projectile'},
+    {event_index:22, zoom:'unknown', method:'unavailable'},
+  ];
+  const combat = {deaths:shots.map(({event_index}) => ({event_index, weapon_id:'rifle'}))};
+  const feed = new Map(shots.map(({event_index}) => [event_index, {rifle:true, noscope:true}]));
+  const sniper = {kills:shots, recovered_weapons:[], excluded:[]};
+  const marked = shots.map(({event_index}) => ({event_index, zoom:'unzoomed', method:'kill_feed'}));
+  assert.deepEqual(applySniperFeed(sniper, combat, feed, 64).kills, [shots[0], shots[1], marked[2]]);
+  assert.deepEqual(applySniperFeed(sniper, combat, feed, 63).kills, marked);
 });

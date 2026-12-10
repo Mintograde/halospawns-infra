@@ -61,7 +61,7 @@ export async function exportMatchReplay({film,directory,hostWorld,hostWorldSha25
   const largeFile = sourceContract.profile_revision === 20;
   const long = largeFile || sourceContract.profile_revision === 18;
   assert.equal(long,report.exporter_revision>=62,'Extended match differs from recipe');
-  assert.equal(largeFile,report.exporter_revision===63,'Large match file differs from recipe');
+  assert.equal(largeFile,report.exporter_revision>=63,'Large match file differs from recipe');
   const worldRevision = long ? 19 : sourceContract.profile_revision === 16 ? 17 : 5;
   const compact = sourceContract.profile_revision >= 8;
   async function add(id,kind,bytes,extra={}) {

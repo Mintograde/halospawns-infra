@@ -46,9 +46,9 @@ export function nativeKillAwards({events, slots, deaths, partialRecording}) {
   return {gameplay:{schema:GAMEPLAY_SCHEMA, metrics}, feedWeapons};
 }
 
-// The icon's positive bit is shared by the pistol and scoped weapons. An
-// unmarked rifle does not establish zoom on the original remote discharge.
-export function applySniperFeed(sniper, combat, feedWeapons) {
+// Beta 9's host can stamp a previous trigger pull when a remote damage report
+// arrives. A verified killing shot has priority over that recent-shot marker.
+export function applySniperFeed(sniper, combat, feedWeapons, exporterRevision) {
   const kills = new Map(sniper.kills.map(k => [k.event_index, k]));
   const excluded = new Set(sniper.excluded), recovered = new Set(sniper.recovered_weapons);
   for (const death of combat.deaths) {
@@ -61,7 +61,8 @@ export function applySniperFeed(sniper, combat, feedWeapons) {
         kills.set(i, {event_index:i, zoom:'unknown', method:'unavailable'});
       } else excluded.add(i);
     }
-    if (feed.noscope && kills.has(i))
+    const shot = kills.get(i);
+    if (feed.noscope && shot && (exporterRevision < 64 || shot.zoom === 'unknown'))
       kills.set(i, {event_index:i, zoom:'unzoomed', method:'kill_feed'});
   }
   const numeric = (a,b) => a-b;

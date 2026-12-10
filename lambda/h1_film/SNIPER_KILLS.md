@@ -30,6 +30,20 @@ Separate Beta 5 client uploads continue to use their retained client recipe.
 Keep compatible API readers and the existing historical generations when
 changing the worker default.
 
+## Beta 9 kill-feed no-scopes
+
+Starting with exporter 64, a verified zoom state at the killing discharge takes
+precedence over the host's no-scope icon. Beta 9 can mark a death using a recent
+unzoomed shot even when a later, scoped round killed the victim. The worker
+keeps the evidence method for the killing round. If its zoom is unknown and
+the host marked the sniper kill as a no-scope, it still counts with method
+`kill_feed`. The same event classification feeds player totals and clip tags.
+
+In the Derelict clip `bf9d1a56-ec0e-492e-b53b-75d84eec3e01`, db's first sniper
+pull produced no hit report. His second pull was scoped and produced the
+accepted headshot on Mythic Bot, combat event 20. The clip keeps its double
+kill. [Derelict clip](https://dev.halospawns.com/clips/bf9d1a56-ec0e-492e-b53b-75d84eec3e01?game_id=4d965b89-22ab-46a5-93c0-011b708a1a80)
+
 ## Recovering missing zoom and weapon evidence
 
 Exporter 43 also accepts a shooter's recording whose complete simulation passed

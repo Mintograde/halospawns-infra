@@ -193,7 +193,7 @@ def validate_job(job):
         )
     )
     require(matches_film(profile, film))
-    long_match = film["engine_profile"] == "h1-performance-beta9-p9871-wasm-v1" and exporter in (62, 63)
+    long_match = film["engine_profile"] == "h1-performance-beta9-p9871-wasm-v1" and exporter in (62, 63, 64)
     require(film["source_tick_count"] <= (film["tick_rate"] * 4500 if long_match else 432000))
     require(
         film["source_tick_count"] <= limits()["SOURCE_TICKS"]

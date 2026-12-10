@@ -20,11 +20,11 @@ export function createReleaseManifest(registry, releaseId, imageDigest) {
       assert.equal(profile.port==='beta9',[16,18,20].includes(recipe.viewer_revision),'Beta 9 match recipe differs');
       if(profile.port==='beta9') {
         assert.equal(recipe.exporter_revision===62,recipe.viewer_revision===18,'Extended match recipe differs');
-        assert.equal(recipe.exporter_revision===63,recipe.viewer_revision===20,'Large file recipe differs');
+        assert.equal(recipe.exporter_revision>=63,recipe.viewer_revision===20,'Large file recipe differs');
         if(recipe.viewer_revision===20) assert.equal(requirements.large_match_file,'halospawns.h1MatchReplay.v13');
         if(recipe.viewer_revision===18||recipe.viewer_revision===20) assert.equal(requirements.long_match_replay,'halospawns.h1MatchReplay.v12');
         assert.equal(requirements.beta9,'halospawns.h1Beta9.v1');
-        assert.ok([56,57,58,59,61,62,63].includes(recipe.exporter_revision));
+        assert.ok([56,57,58,59,61,62,63,64].includes(recipe.exporter_revision));
       }
       if (recipe.exporter_revision === 60) {
         assert.notEqual(profile.port, 'beta9');
