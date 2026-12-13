@@ -77,6 +77,9 @@ run "s3_default" {
   }
   assert {
     condition = (
+      contains(local.immutable_replay_object_arns, "arn:aws:s3:::uploads-dev-283279960672/maps/processed/*/floors/v1/*.json") &&
+      length([for b in aws_cloudfront_distribution.s3_distribution[0].ordered_cache_behavior : b
+        if b.path_pattern == "maps/processed/*/floors/v1/*.json" && !b.compress]) == 1 &&
       contains(local.immutable_replay_object_arns, "arn:aws:s3:::uploads-dev-283279960672/heatmaps/precomputed/*") &&
       length([for b in aws_cloudfront_distribution.s3_distribution[0].ordered_cache_behavior : b
         if b.path_pattern == "heatmaps/precomputed/*" && !b.compress]) == 1

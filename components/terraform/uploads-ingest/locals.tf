@@ -42,7 +42,9 @@ locals {
     immutable = { default = 86400, max = 31536000 }
   }
 
+  floor_plan_path = "${try(local.pipelines.maps.processed_prefix, "maps/processed/")}*/floors/v1/*.json"
   immutable_replay_object_arns = concat(
+    ["${local.uploads_bucket_arn}/${local.floor_plan_path}"],
     ["${local.uploads_bucket_arn}/heatmaps/precomputed/*"],
     local.replay_processed_prefix == null ? [] : [
       "${local.uploads_bucket_arn}/${local.replay_processed_prefix}*/sources/*",

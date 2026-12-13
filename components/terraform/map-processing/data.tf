@@ -259,6 +259,14 @@ data "aws_iam_policy_document" "map_renderer_runtime" {
   }
 
   statement {
+    sid     = "WriteMapFloorPlans"
+    actions = ["s3:PutObject"]
+    resources = [
+      "${data.terraform_remote_state.uploads_ingest.outputs.uploads_bucket_arn}/${local.map_processed_prefix}/*/floors/v1/*.json",
+    ]
+  }
+
+  statement {
     sid     = "WriteMapScreenshots"
     actions = ["s3:PutObject"]
     resources = [
