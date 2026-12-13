@@ -11,11 +11,13 @@ flowchart TD
     A["Replay uploaded<br/>Workshop ID in film metadata"] --> B["Record Workshop ID<br/>and original film source"]
     B --> C{"Matching map already<br/>linked to this Workshop ID?"}
     SA["Existing MCC catalog maps<br/>or future standalone uploads"] --> SB["Normal map processing<br/>Retain original and GLB"]
-    SB --> AA
+    SB --> SA2["Map completion event or scheduled maintenance"]
+    SA2 --> AA
+    A2["Replay without Workshop ID"] --> J
 
     C -- Yes --> J
     C -- No --> D["Save replay as waiting"]
-    D --> E["Scheduled Workshop worker<br/>checks Steam and downloads package"]
+    D --> E["Immediate or scheduled Workshop poll<br/>checks Steam and downloads package"]
     E --> F["Extract Halo CE maps<br/>Hash and retain immutable bytes"]
     F --> G{"Exact SHA-256 + size match<br/>to an existing map?"}
 
@@ -33,7 +35,7 @@ flowchart TD
     L --> J{"Unique approval at preferred priority<br/>within engine, size and Workshop scope?"}
 
     J -- Yes --> M["Freeze exact map and engine versions"]
-    M --> N["Simulate and verify replay"]
+    M --> N["Simulate and verify replay<br/>PC v7 or MCC v13 on Betas 7-9"]
     N --> O["Publish game and viewer<br/>with Workshop source link"]
 
     J -- "Approval missing" --> P["Keep replay waiting<br/>for map review"]

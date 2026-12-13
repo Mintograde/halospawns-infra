@@ -387,7 +387,7 @@ async function convertAttempt(options, opening) {
       encoding.native_analytics.schema = 'halospawns.h1NativeAnalytics.v3';
       report.timing.gameplay_seconds = (performance.now() - gameplayStarted) / 1000;
     }
-    if (values.analytics && profile.port !== 'beta9' && profile.exporter_revision === STUCK_EXPORTER) {
+    if (values.analytics && profile.port !== 'beta9' && [STUCK_EXPORTER,65].includes(profile.exporter_revision)) {
       const metric = await buildStuckGrenades({log, map:stagedMap, film:values.film, encoding, port:profile.port, deals:grenadeDeals});
       const gameplay = encoding.native_analytics.gameplay ??= {schema:'halospawns.h1GameplayMetrics.v1', metrics:[]};
       gameplay.metrics.push(metric);

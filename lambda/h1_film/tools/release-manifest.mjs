@@ -24,9 +24,15 @@ export function createReleaseManifest(registry, releaseId, imageDigest) {
         if(recipe.viewer_revision===20) assert.equal(requirements.large_match_file,'halospawns.h1MatchReplay.v13');
         if(recipe.viewer_revision===18||recipe.viewer_revision===20) assert.equal(requirements.long_match_replay,'halospawns.h1MatchReplay.v12');
         assert.equal(requirements.beta9,'halospawns.h1Beta9.v1');
-        assert.ok([56,57,58,59,61,62,63,64].includes(recipe.exporter_revision));
+        assert.ok([56,57,58,59,61,62,63,64,66].includes(recipe.exporter_revision));
       }
-      if (recipe.exporter_revision === 60) {
+      if ([65,66].includes(recipe.exporter_revision)) {
+        assert.equal(requirements.mcc_maps, 'halospawns.h1MccMaps.v1');
+        assert.ok(recipe.exporter_revision === 65 ? ['beta7','beta8'].includes(profile.port) : profile.port === 'beta9');
+        const pin = registry.exporters.find(e=>e.engine_profile===profile.id && e.revision===recipe.exporter_revision);
+        assert.deepEqual(pin?.map_cache_versions, [7,13]);
+      }
+      if ([60,65].includes(recipe.exporter_revision)) {
         assert.notEqual(profile.port, 'beta9');
         assert.equal(requirements.reconstructed_sticks, 'halospawns.h1StuckGrenades.v1');
       } else if (recipe.exporter_revision >= 57) {
@@ -78,7 +84,7 @@ export function createReleaseManifest(registry, releaseId, imageDigest) {
         assert.equal(requirements.network_host_bots,'halospawns.h1NetworkHostBots.v1');
       }
       if(recipe.viewer_revision<14)assert.equal(profile.port==='beta8',recipe.viewer_revision===13);
-      if(profile.port==='beta8') assert.ok(recipe.exporter_revision === 60 ||
+      if(profile.port==='beta8') assert.ok([60,65].includes(recipe.exporter_revision) ||
         (recipe.exporter_revision >= 35 && recipe.exporter_revision <= 55 && recipe.exporter_revision !== 41));
       if(recipe.viewer_revision<14)assert.equal(profile.port==='beta7',[11,12].includes(recipe.viewer_revision));
       if(profile.port==='beta7')assert.equal(recipe.exporter_revision>=33,[12,14,15,16,18,20].includes(recipe.viewer_revision));

@@ -222,7 +222,7 @@ test('Beta 8 binds the exact new source, protocol, recipe and reader without alt
   const p=registry.profiles.find(p=>p.id===id);
   assert.equal(p.source.git_commit,'3194e680896cead7326c2a3fcb9e35e85de1d7cc');
   assert.equal(p.protocol_revision,9848);
-  assert.deepEqual(value.defaults[id],{exporter_revision:60,analytics_revision:5,viewer_revision:15,max_players:16});
+  assert.deepEqual(value.defaults[id],{exporter_revision:65,analytics_revision:5,viewer_revision:15,max_players:16});
   assert.deepEqual(registry.exporters.find(e=>e.engine_profile===id && e.revision===54),
     {...registry.exporters.find(e=>e.engine_profile===id && e.revision===53),revision:54});
   const prior=registry.exporters.find(e=>e.engine_profile===id&&e.revision===50);
@@ -240,6 +240,7 @@ test('Beta 8 binds the exact new source, protocol, recipe and reader without alt
     {...value.defaults[id],exporter_revision:53},
     {...value.defaults[id],exporter_revision:54},
     {...value.defaults[id],exporter_revision:55},
+    {...value.defaults[id],exporter_revision:60},
     value.defaults[id]
   ]);
   for(const mutate of [
@@ -253,7 +254,7 @@ test('Beta 8 binds the exact new source, protocol, recipe and reader without alt
 test('remote melee defaults require their reader and retain all previous recipes',()=>{
   const value=manifest(registry);
   for(const p of registry.profiles.filter(p=>['beta5','beta6','beta7','beta8'].includes(p.port))) {
-    assert.equal(value.defaults[p.id].exporter_revision,60);
+    assert.equal(value.defaults[p.id].exporter_revision,['beta7','beta8'].includes(p.port)?65:60);
     assert.ok(value.recipes[p.id].some(r=>r.exporter_revision===(p.port==='beta5'?46:55)));
     assert.ok(value.recipes[p.id].some(r=>r.exporter_revision===(p.port==='beta8'?35:34)));
   }
@@ -286,8 +287,8 @@ test('client melee proof has its own reader and preserves every prior binary and
 test('Beta 9 accepts recorded 30/120 Hz with its source-bound viewer and exporter', () => {
   const release = manifest(registry);
   const id = 'h1-performance-beta9-p9871-wasm-v1';
-  assert.deepEqual(release.defaults[id], {exporter_revision:64, analytics_revision:5, viewer_revision:20, max_players:16});
-  assert.deepEqual(release.recipes[id], [56,57,58,59,61,62,63,64].map(exporter_revision => ({...release.defaults[id], exporter_revision, viewer_revision:exporter_revision>=63?20:exporter_revision===62?18:16})));
+  assert.deepEqual(release.defaults[id], {exporter_revision:66, analytics_revision:5, viewer_revision:20, max_players:16});
+  assert.deepEqual(release.recipes[id], [56,57,58,59,61,62,63,64,66].map(exporter_revision => ({...release.defaults[id], exporter_revision, viewer_revision:exporter_revision>=63?20:exporter_revision===62?18:16})));
   const binary = rev => registry.exporters.find(e => e.engine_profile === id && e.revision === rev);
   assert.notEqual(binary(59).wasm_sha256, binary(58).wasm_sha256);
   assert.deepEqual(binary(64), {...binary(63), revision:64});
@@ -305,9 +306,11 @@ test('older stuck grenade recipes require their reader and keep the prior host a
   const value = manifest(registry);
   for (const p of throughBeta8) {
     const recipes = value.recipes[p.id];
-    assert.deepEqual(value.defaults[p.id], {...recipes.at(-2), exporter_revision:60});
+    const index = recipes.findIndex(r => r.exporter_revision === 60);
+    assert.ok(index > 0);
+    assert.deepEqual(recipes[index], {...recipes[index-1], exporter_revision:60});
     const binary = revision => registry.exporters.find(e => e.engine_profile === p.id && e.revision === revision);
-    assert.notEqual(binary(60).wasm_sha256, binary(recipes.at(-2).exporter_revision).wasm_sha256);
+    assert.notEqual(binary(60).wasm_sha256, binary(recipes[index-1].exporter_revision).wasm_sha256);
   }
   const bad = structuredClone(registry);
   delete bad.processing.requirements.reconstructed_sticks;

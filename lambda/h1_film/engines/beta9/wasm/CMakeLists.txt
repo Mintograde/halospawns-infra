@@ -300,12 +300,12 @@ set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/../../beta3/export.c" APPEND PR
 target_link_libraries(h1-film PRIVATE blam)
 target_compile_options(h1-film PRIVATE -sUSE_ZLIB=1)
 target_link_options(h1-film PRIVATE -sUSE_ZLIB=1)
-# The reference map contains absolute tag addresses at 0x40440000. Keep all
-# compiler-owned data above that region until a separately verified relocation port.
+# PC tags start at 0x40440000 and MCC tags span [0x50000000, 0x54000000).
+# Linear memory is zeroed at startup. Place globals, stack and heap above both.
 target_link_options(h1-film PRIVATE -O2 -g -sENVIRONMENT=node -sNODERAWFS=1
     -sEMULATE_FUNCTION_POINTER_CASTS=1
-    -sEXIT_RUNTIME=1 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=1207959552
-    -sMAXIMUM_MEMORY=2147483648 -sSTACK_SIZE=8388608 -sGLOBAL_BASE=1124073472
+    -sEXIT_RUNTIME=1 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=1509949440
+    -sMAXIMUM_MEMORY=2147483648 -sSTACK_SIZE=8388608 -sGLOBAL_BASE=1409286144
     -sASSERTIONS=1 -sERROR_ON_UNDEFINED_SYMBOLS=0 -Wl,--Map=engine.map
     "--pre-js=${H1_BETA3_PORT}/node-pre.js")
 set_target_properties(h1-film PROPERTIES SUFFIX ".js")

@@ -193,7 +193,7 @@ def validate_job(job):
         )
     )
     require(matches_film(profile, film))
-    long_match = film["engine_profile"] == "h1-performance-beta9-p9871-wasm-v1" and exporter in (62, 63, 64)
+    long_match = film["engine_profile"] == "h1-performance-beta9-p9871-wasm-v1" and exporter in (62, 63, 64, 66)
     require(film["source_tick_count"] <= (film["tick_rate"] * 4500 if long_match else 432000))
     require(
         film["source_tick_count"] <= limits()["SOURCE_TICKS"]
@@ -287,6 +287,10 @@ def work_from_record(record):
     from . import client_views
     if payload.get("schema") == client_views.DISPATCH:
         client_views.validate_dispatch(payload)
+        return payload
+    if payload.get("schema") == "halospawns.h1MapReady.v1":
+        require(set(payload) == {"schema", "map_id"})
+        require(str(uuid.UUID(payload["map_id"])) == payload["map_id"])
         return payload
     if payload.get("schema") == "halospawns.h1FilmIntakeEvent.v1":
         require(set(payload) == {"schema", "event_id", "upload_id"})
@@ -981,8 +985,25 @@ def drain_intake_events(payload):
     raise FilmError("retry_pending", retryable=True)
 
 
+def wait_for_map(error, work_item, source, evidence, workshop_source):
+    if error.reason != "missing_map" or work_item.get("schema") or "conversion" in work_item:
+        raise error
+    if not workshop_source:
+        if os.environ.get("H1_WORKSHOP_ENABLED") != "true":
+            raise error
+        # Do not acknowledge a missing map until the API owns this exact source version.
+        saved = api("POST", "/v1/ingest/workshop/observe", {
+            "upload_id": work_item["upload_id"], "source": source, "film": evidence,
+        })["data"]
+        if not saved.get("saved"):
+            raise FilmError("retry_pending", retryable=True)
+    LOGGER.info("h1_waiting_for_map upload=%s workshop=%s", work_item["upload_id"], workshop_source)
+
+
 def execute(work_item, context):
     from . import client_views
+    if work_item.get("schema") == "halospawns.h1MapReady.v1":
+        return api("POST", "/v1/ingest/workshop/maintain", {"map_id": work_item["map_id"]})
     if work_item.get("schema") == "halospawns.h1FilmIntakeEvent.v1":
         return drain_intake_events({"event_id": work_item["event_id"]})
     if work_item.get("schema") == client_views.DISPATCH:
@@ -1000,24 +1021,22 @@ def execute(work_item, context):
         film = work / "input.h1film"
         source_metadata = {}
         source = download(source, film, metadata=source_metadata)
+        intake = {}
+        evidence = inspect_film(film, work, deadline, intake=intake)
         workshop_source = False
-        if job is None and os.environ.get("H1_WORKSHOP_ENABLED") == "true":
+        if job is None and not work_item.get("schema") and os.environ.get("H1_WORKSHOP_ENABLED") == "true":
             from .workshop import discover
-            workshop_source, pending = discover(film, source, work_item["upload_id"], api)
+            workshop_source, pending = discover(film, source, work_item["upload_id"], api, evidence=evidence)
             if pending:
                 # Durable discovery will redeliver once the imported map has an approval.
                 return
-        intake = {}
-        evidence = inspect_film(film, work, deadline, intake=intake)
         if intake:
             try:
                 observed = api("POST", "/v1/ingest/h1films/intake", {
                     "upload_id": work_item["upload_id"], "source": source, "film": evidence, **intake,
                 })["data"]
             except FilmError as error:
-                if workshop_source and error.reason == "missing_map":
-                    return
-                raise
+                return wait_for_map(error, work_item, source, evidence, workshop_source)
             require(observed["recording_role"] == intake["recording_role"])
             if observed.get("pending"):
                 drain_intake_events({"upload_id": work_item["upload_id"]})
@@ -1032,9 +1051,7 @@ def execute(work_item, context):
             try:
                 result = api("POST", "/v1/ingest/h1films/prepare", prepare)
             except FilmError as error:
-                if workshop_source and error.reason == "missing_map":
-                    return
-                raise
+                return wait_for_map(error, work_item, source, evidence, workshop_source)
             job = result["data"]["job"]
             validate_job(job)
             require(
@@ -1083,7 +1100,7 @@ def execute(work_item, context):
 
 def report_failure(item, error):
     from . import client_views
-    if item.get("schema") in {"halospawns.h1FilmInspect.v1", "halospawns.h1FilmIntakeEvent.v1"}:
+    if item.get("schema") in {"halospawns.h1MapReady.v1", "halospawns.h1FilmInspect.v1", "halospawns.h1FilmIntakeEvent.v1"}:
         # A backfill inspection cannot invalidate an already verified host recording.
         return
     if item.get("schema") == client_views.DISPATCH:

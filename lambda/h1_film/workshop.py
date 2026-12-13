@@ -1,4 +1,4 @@
-"""Optional Beta 8 provenance discovery, independent of frozen conversion identities."""
+"""Format 3 provenance discovery, independent of frozen conversion identities."""
 import re
 import struct
 
@@ -28,10 +28,12 @@ def read_source(path):
         return {"app_id": app,"item_id": str(item),"scenario": scenario,"size_bytes": u(60)}
 
 
-def discover(path, source, upload_id, api):
+def discover(path, source, upload_id, api, *, evidence=None):
     locator = read_source(path)
     if locator is None:
         return False, False
+    if evidence:
+        locator["engine_profile"] = evidence["engine_profile"]
     result = api("POST","/v1/ingest/workshop/observe",{
         **locator,"source": source,"upload_id": upload_id})["data"]
     ready = any(m.get("map_id") and m.get("scenario") == locator["scenario"] and (

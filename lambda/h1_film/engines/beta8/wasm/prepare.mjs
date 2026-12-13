@@ -108,7 +108,10 @@ void blampc_kbm_delay_print(void) { }
 headless += extract(await host('blampc_kbm.c'), 'blampc_kbm_seat_factor');
 await writeFile(join(output, 'headless.c'), headless);
 
-// The worker map contract remains cache version 7; do not reserve the MCC address window.
+// The link layout reserves both tag windows. Keep the pinned MCC loader and its checks.
 let mcc = await host('blampc_mcc_maps.c');
-mcc = mcc.replace(extract(mcc, 'blampc_mcc_maps_reserve'), 'void blampc_mcc_maps_reserve(void) {}');
+mcc = mcc.replace(extract(mcc, 'blampc_mcc_maps_reserve'), `void blampc_mcc_maps_reserve(void) {
+    if (blampc_mcc_maps_enabled())
+        g_window = BLAMPC_MCC_TAG_CACHE_BASE;
+}`);
 await writeFile(join(output, 'mcc-maps.c'), mcc);

@@ -71,7 +71,7 @@ class CloudTests(unittest.TestCase):
         ):
             cloud.execute({"upload_id": self.job["upload_id"], "source": source}, context)
             discover.assert_called_once()
-            inspect.assert_not_called()
+            inspect.assert_called_once()
             api.assert_not_called()
 
     def test_workshop_missing_map_approval_does_not_fail_the_upload(self):
@@ -89,6 +89,33 @@ class CloudTests(unittest.TestCase):
         ):
             cloud.execute({"upload_id": self.job["upload_id"], "source": source}, context)
             convert.assert_not_called()
+
+    def test_catalog_wait_requires_durable_version_and_missing_map(self):
+        item = {"upload_id": self.job["upload_id"]}
+        source, film = (self.job["conversion"][key] for key in ("source", "film"))
+        with patch.dict(os.environ, {"H1_WORKSHOP_ENABLED": "true"}), patch.object(cloud, "api") as api:
+            api.return_value = {"data": {"saved": True}}
+            cloud.wait_for_map(cloud.FilmError("missing_map"), item, source, film, False)
+            api.assert_called_once_with("POST", "/v1/ingest/workshop/observe", {
+                **item, "source": source, "film": film,
+            })
+            for code in ("ambiguous_map", "ineligible_map", "conversion_failed"):
+                with self.assertRaises(cloud.FilmError):
+                    cloud.wait_for_map(cloud.FilmError(code), item, source, film, False)
+            with self.assertRaises(cloud.FilmError):
+                cloud.wait_for_map(cloud.FilmError("missing_map"), self.job, source, film, False)
+            api.return_value = {"data": {}}
+            with self.assertRaises(cloud.FilmError) as error:
+                cloud.wait_for_map(cloud.FilmError("missing_map"), item, source, film, False)
+            self.assertTrue(error.exception.retryable)
+
+    def test_map_notification_only_maintains_one_catalog_map(self):
+        event = {"schema": "halospawns.h1MapReady.v1", "map_id": self.job["upload_id"]}
+        with patch.object(cloud, "api") as api:
+            cloud.execute(cloud.work_from_record(record(event)), None)
+            api.assert_called_once_with("POST", "/v1/ingest/workshop/maintain", {"map_id": event["map_id"]})
+        with self.assertRaises(cloud.FilmError):
+            cloud.work_from_record(record({**event, "source": {}}))
 
     def test_viewer_storage_names_preserve_old_generations_and_match_large_format(self):
         for revision, version in ((2, 1), (4, 2), (5, 2), (6, 1), (7, 1),

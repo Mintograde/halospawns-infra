@@ -123,7 +123,7 @@ def validate_native_product(product: dict, *, encoding: dict, report: dict) -> N
             raise ValueError("Analytics revisions 4/5 require native schemas v2/v3")
         validate_combat_product(product["combat"], encoding=encoding, report=report,
                                 attribution=product.get("kill_attribution"))
-        reconstructed = report.get("exporter_revision") == 60 and not native_awards
+        reconstructed = report.get("exporter_revision") in (60, 65) and not native_awards
         if encoding.get("analytics_revision") == 5 or reconstructed:
             validate_gameplay(product["gameplay"], product["combat"], slots,
                               report["envelope"]["ticks"] if end is None else end + 1,
@@ -175,7 +175,7 @@ def verified_products(directory: Path, *, film_sha256: str) -> tuple[dict, dict,
     ticks = envelope.get("ticks")
     if (
         type(ticks) is not int
-        or not 1 <= ticks <= (envelope["tick_rate"] * 4500 if report.get("exporter_revision") in (62, 63, 64) else 432000)
+        or not 1 <= ticks <= (envelope["tick_rate"] * 4500 if report.get("exporter_revision") in (62, 63, 64, 66) else 432000)
         or simulation.get("played_ticks") != ticks
         or simulation.get("seed_mismatches") != 0
         or simulation.get("hash_mismatches") != 0

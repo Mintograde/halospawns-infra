@@ -1,23 +1,35 @@
 # MCC Workshop maps
 
-Dev now has Workshop discovery, content history, exact-map deduplication,
-scheduled downloads and durable replay waiters. New map bytes use the ordinary
-map-processing pipeline. All processed MCC multiplayer maps receive automatic
-approvals for registered Beta 7+ engines, including existing catalog maps and
-future standalone uploads. Workshop association is optional; older and other
-engines retain manual review.
+## Dev intake since December 13, 2026
 
-**Live downloads verified (2026-11-14):** the dedicated account now has an MCC
-license and a saved SSM session. The native 64-bit Workshop worker downloaded
-Epicenter and Chillout Pro in Lambda; both were imported, associated with their
-Workshop IDs and automatically approved for Beta 7. See
-[Steam authentication and deployment evidence](WORKSHOP_STEAM_AUTH.md).
-Live changed-version, pre-uploaded-map dedup and Beta 8 film canaries remain.
+The map and film can arrive in either order. A map approval proves the catalog
+and source checks passed. The running exporter must also support that cache
+format. The admin tab shows both checks for each engine.
 
-This implements the upcoming Beta 8 MAP1 contract; it does **not** register a
-Beta 8 simulation engine. That release still needs exact source/exporters,
-compatible readers and map bindings. Eligible Workshop maps are automatically
-approved once that engine is registered.
+* A completed MCC map sends `halospawns.h1MapReady.v1` to the film queue.
+  The worker asks the API to associate downloaded bytes and run the approval
+  checks for that map. Scheduled maintenance still scans the catalog.
+* A film with MAP1 evidence registers its publication and exact source. The
+  first observation requests an asynchronous Workshop poll. A standalone upload
+  is reusable only after a verified download proves the same raw hash and size.
+* A film without MAP1 that cannot yet resolve a map stores its immutable source,
+  scenario, recorded size and engine in private upload metadata. A second check
+  after saving covers approval that finished while the film was being inspected.
+* Approval leases eligible waiters for redispatch. Intake reruns all resolution
+  and verification checks. An interrupted send becomes eligible again in 15
+  minutes. An existing conversion or accepted client intake owns further work.
+* An owner can retry a failed film from upload history. An admin can also retry
+  failures tied to a map from its Admin tab. The API pins and checks the original
+  S3 version, creates a fresh ticket for the original owner and copies the
+  retained bytes through normal intake. Its private metadata records the actor,
+  original upload ID and version. The duplicate guard still applies.
+
+Release `20261213-r1` retains the previous recipes. Exporter 65 for Betas 7 and 8
+and exporter 66 for Beta 9 support PC v7 and MCC v13. The fixed PC tag address
+remains unchanged. The source loader can now reserve the MCC window at
+`0x50000000` through `0x53ffffff` in WebAssembly. Static data begins above
+both windows. Each exporter declares its cache versions in the registry.
+See [the deployment checks](MCC_REPLAY_INTAKE.md).
 
 ## Intake and identity
 
@@ -53,9 +65,10 @@ later does not repin a game. See [the flow diagram](WORKSHOP_MAPS_FLOW.md).
 Waiting films acknowledge their original SQS delivery after durable observation.
 Maintenance re-enters ordinary intake after map ingestion and approval; it never
 repins a conversion. Accepted host/client intake takes over further processing.
-Upload responses show `waiting_for_workshop` and a sanitized Workshop link.
+Upload responses show `waiting_for_workshop` with a sanitized Workshop link or
+`waiting_for_map` for a film without publication evidence.
 Game detail projects publication and pinned map hash through its canonical source,
-without rewriting game records. Local frontend changes show the waiting message
+without rewriting game records. The site shows the waiting message
 and a Workshop link in game details.
 
 ## Updates and failures
@@ -83,7 +96,8 @@ outside the multiplayer replay contract.
 See the [flow diagram](WORKSHOP_MAPS_FLOW.md) and API runbook for the audit contract.
 
 The worker polls every 15 minutes at concurrency one, claiming one publication
-and maintaining up to four map imports and four films per maintenance pass.
+and maintaining up to four map imports and 32 films of each waiting type
+per maintenance pass. The same worker can be invoked on first discovery.
 Available items become due every six hours (large backlogs can delay checks).
 Timestamp changes, including
 regression, trigger downloads; forced daily downloads detect unchanged-timestamp

@@ -41,19 +41,19 @@
         "max_players": 16
       },
       "h1-performance-beta7-p9844-wasm-v1": {
-        "exporter_revision": 60,
+        "exporter_revision": 65,
         "analytics_revision": 5,
         "viewer_revision": 15,
         "max_players": 16
       },
       "h1-performance-beta8-p9848-wasm-v1": {
-        "exporter_revision": 60,
+        "exporter_revision": 65,
         "analytics_revision": 5,
         "viewer_revision": 15,
         "max_players": 16
       },
       "h1-performance-beta9-p9871-wasm-v1": {
-        "exporter_revision": 64,
+        "exporter_revision": 66,
         "analytics_revision": 5,
         "viewer_revision": 20,
         "max_players": 16
@@ -946,6 +946,12 @@
           "analytics_revision": 5,
           "viewer_revision": 15,
           "max_players": 16
+        },
+        {
+          "exporter_revision": 65,
+          "analytics_revision": 5,
+          "viewer_revision": 15,
+          "max_players": 16
         }
       ],
       "h1-performance-beta8-p9848-wasm-v1": [
@@ -1074,6 +1080,12 @@
           "analytics_revision": 5,
           "viewer_revision": 15,
           "max_players": 16
+        },
+        {
+          "exporter_revision": 65,
+          "analytics_revision": 5,
+          "viewer_revision": 15,
+          "max_players": 16
         }
       ],
       "h1-performance-beta9-p9871-wasm-v1": [
@@ -1124,6 +1136,12 @@
           "analytics_revision": 5,
           "viewer_revision": 20,
           "max_players": 16
+        },
+        {
+          "exporter_revision": 66,
+          "analytics_revision": 5,
+          "viewer_revision": 20,
+          "max_players": 16
         }
       ]
     },
@@ -1170,7 +1188,8 @@
       "native_kill_awards": "halospawns.h1NativeKillAwards.v1",
       "reconstructed_sticks": "halospawns.h1StuckGrenades.v1",
       "long_match_replay": "halospawns.h1MatchReplay.v12",
-      "large_match_file": "halospawns.h1MatchReplay.v13"
+      "large_match_file": "halospawns.h1MatchReplay.v13",
+      "mcc_maps": "halospawns.h1MccMaps.v1"
     },
     "client_view_recipes": {
       "h1-performance-beta5-p9818-wasm-v1": [
@@ -2467,6 +2486,39 @@
       "revision": 64,
       "transport_contract": "HSFT0002",
       "wasm_sha256": "558f6b277a6aee383c85392a78d1d3ee94a079ef02fd12525d6c4284b240f4eb",
+      "glue_sha256": "a96b2e7b919dfb55a554f72dbbe51f7815c65bc11b65793861f89499bcfba333"
+    },
+    {
+      "engine_profile": "h1-performance-beta7-p9844-wasm-v1",
+      "revision": 65,
+      "transport_contract": "HSFT0002",
+      "map_cache_versions": [
+        7,
+        13
+      ],
+      "wasm_sha256": "edd2705f817af3dcc91aac05ce5101f1b1de0a1b8063cb27ef1dabec5f582c58",
+      "glue_sha256": "bd896ce16eed0343c29b15898d03db880412eb66fed1348c55a6c69ed183f507"
+    },
+    {
+      "engine_profile": "h1-performance-beta8-p9848-wasm-v1",
+      "revision": 65,
+      "transport_contract": "HSFT0002",
+      "map_cache_versions": [
+        7,
+        13
+      ],
+      "wasm_sha256": "55624807f76a0c817fc6fe60c7e3c2370cc7052d3c47294fc3736c22e0883685",
+      "glue_sha256": "7831471950beac4b41fad3280e640f179eac742d1e475b0c98b0cf169bea5e41"
+    },
+    {
+      "engine_profile": "h1-performance-beta9-p9871-wasm-v1",
+      "revision": 66,
+      "transport_contract": "HSFT0002",
+      "map_cache_versions": [
+        7,
+        13
+      ],
+      "wasm_sha256": "cc76770ec48751df96af045861ec30377e8c63a6b61290c5d7f8293d381d0c87",
       "glue_sha256": "a96b2e7b919dfb55a554f72dbbe51f7815c65bc11b65793861f89499bcfba333"
     }
   ]

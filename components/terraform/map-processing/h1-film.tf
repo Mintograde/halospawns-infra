@@ -211,6 +211,7 @@ resource "aws_lambda_function" "h1_film" {
       H1_ENGINE_ROOT         = "/var/task/engines"
       H1_WORKER_IMAGE_DIGEST = data.aws_ecr_image.h1_film[0].image_digest
       }, local.h1_film_intake ? {
+      H1_WORKSHOP_ENABLED                        = tostring(var.workshop_maps.enabled)
       H1_QUEUE_ARN                               = local.h1_film_pipeline.queue_arn
       H1_QUEUE_URL                               = local.h1_film_pipeline.queue_url
       H1_TOPIC_ARN                               = data.terraform_remote_state.uploads_ingest.outputs.file_uploaded_topic_arns["films"]

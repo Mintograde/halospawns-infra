@@ -57,6 +57,7 @@ run "workshop_callbacks_and_snapshots" {
   assert {
     condition = (
       local.app_lambda_environment.WORKSHOP_MAPS_ENABLED == "true" &&
+      local.app_lambda_environment.WORKSHOP_POLL_FUNCTION == "halospawns-workshop-maps-dev" &&
       local.app_lambda_environment.WORKSHOP_FILMS_TOPIC_ARN == "arn:aws:sns:us-east-1:283279960672:films-uploaded" &&
       length(local.workshop_api_routes) == 4 &&
       alltrue([for route in local.workshop_api_routes : route.authorization_type == "NONE"])

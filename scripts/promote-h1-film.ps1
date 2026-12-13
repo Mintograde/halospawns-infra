@@ -135,6 +135,8 @@ try {
             throw 'Planned worker image differs from the verified manifest.'
         }
         foreach ($property in @($oldEnvironment.PSObject.Properties.Name + $newEnvironment.PSObject.Properties.Name) | Sort-Object -Unique) {
+            if ($property -eq 'H1_WORKSHOP_ENABLED' -and
+                $newEnvironment.H1_WORKSHOP_ENABLED -ceq ([string]$configuration.vars.workshop_maps.enabled).ToLowerInvariant()) { continue }
             if ($property -eq 'H1_MAX_SOURCE_TICKS' -and $desired.PSObject.Properties['max_source_ticks'] -and
                 [int]$newEnvironment.H1_MAX_SOURCE_TICKS -eq [int]$desired.max_source_ticks -and
                 [int]$desired.max_source_ticks -in @(432000,540000)) { continue }

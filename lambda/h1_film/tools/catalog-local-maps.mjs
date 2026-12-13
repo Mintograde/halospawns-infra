@@ -2,15 +2,20 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { open, readdir, writeFile } from 'node:fs/promises';
+import { open, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { profileById } from '../runtime/profiles.mjs';
+import { profileById, ENGINE_EXPORTERS } from '../runtime/profiles.mjs';
 
 const { values } = parseArgs({ options: { maps: { type: 'string' }, output: { type: 'string' },
   profile: { type: 'string' }, 'trusted-local': { type: 'boolean' } } });
 assert.ok(values.maps && values.output && values['trusted-local'], 'Use --maps --output --profile --trusted-local');
 const profile = profileById(values.profile);
+const {processing} = JSON.parse(await readFile(
+  new URL('../profiles/registry.json', import.meta.url), 'utf8'));
+const revision = processing.defaults[profile.id].exporter_revision;
+const formats = ENGINE_EXPORTERS.find(e=>e.engine_profile===profile.id && e.revision===revision)
+  ?.map_cache_versions ?? [profile.map_cache_version];
 const maps = [];
 for (const entry of await readdir(values.maps, { withFileTypes: true })) {
   if (!entry.isFile() || !entry.name.endsWith('.map')
@@ -24,7 +29,7 @@ for (const entry of await readdir(values.maps, { withFileTypes: true })) {
     const header = Buffer.alloc(2048);
     assert.equal((await file.read(header, 0, 2048, 0)).bytesRead, 2048);
     assert.equal(header.subarray(0, 4).toString(), 'daeh');
-    assert.equal(header.readUInt32LE(4), profile.map_cache_version, 'Map cache format differs from profile');
+    assert.ok(formats.includes(header.readUInt32LE(4)), 'Map cache format differs from profile');
     assert.equal(header.subarray(2044).toString(), 'toof');
     scenario = header.subarray(32, 64).toString('utf8').split('\0')[0];
     assert.match(scenario, /^[a-zA-Z0-9_-]+$/);

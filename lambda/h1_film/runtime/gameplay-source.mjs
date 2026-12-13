@@ -235,5 +235,5 @@ export async function buildGameplayMetrics({film,evidence,encoding,includeEstima
     gameplay.metrics.push(...melee.filter(m => !nativeAwards || m.id === 'double_melee_kills'));
   }
   else assert.ok(events.every(e=>e.kind<=3),'Melee evidence requires its frozen exporter');
-  return {gameplay, feedWeapons, ...(exporterRevision === 60 ? {grenadeDeals:events.filter(e => e.kind === 3)} : {})};
+  return {gameplay, feedWeapons, ...([60,65].includes(exporterRevision) ? {grenadeDeals:events.filter(e => e.kind === 3)} : {})};
 }

@@ -4,7 +4,7 @@ import {open} from 'node:fs/promises';
 const NONE = 0xffffffff;
 const DAMAGE = 0x6a707421, EFFECT = 0x65666665, PROJECTILE = 0x70726f6a, GLOBALS = 0x6d617467;
 
-// PC v7 cache_file_tag_instance, game_globals_grenade and projectile/effect
+// PC v7 and MCC v13 cache_file_tag_instance, game_globals_grenade and projectile/effect
 // definitions. A map can change every tag path and every material response.
 export function grenadeTags(data) {
   const u = at => data.readUInt32LE(at), count = u(12), base = u(0) - 40;
@@ -84,7 +84,8 @@ export async function readGrenadeTags(file) {
     const header = Buffer.alloc(24);
     assert.equal((await stream.read(header, 0, 24, 0)).bytesRead, 24);
     assert.equal(header.toString('ascii', 0, 4), 'daeh');
-    assert.equal(header.readUInt32LE(4), 7);
+    const version = header.readUInt32LE(4);
+    assert.ok(version === 7 || version === 13, 'Unsupported map cache');
     const offset = header.readUInt32LE(16), size = header.readUInt32LE(20);
     assert.ok(size >= 40 && size <= 128 * 1024 * 1024 && offset + size <= (await stream.stat()).size);
     const data = Buffer.alloc(size);
@@ -93,6 +94,7 @@ export async function readGrenadeTags(file) {
       assert.ok(bytesRead > 0, 'Truncated map tag data');
       n += bytesRead;
     }
+    if (version === 13) assert.equal(data.readUInt32LE(0), 0x50000028, 'Invalid MCC tag base');
     return grenadeTags(data);
   } finally { await stream.close(); }
 }
