@@ -106,6 +106,7 @@ async function loadStages(directory) {
 }
 const [baseStages, candidateStages] = await Promise.all([values.baseline, values.candidate].map(loadStages));
 for (const [name, key] of [['worker_wall', 'first_execution_seconds'], ['first_completion', 'first_completion_seconds'],
+  ['aggregate_worker', 'aggregate_worker_seconds'],
   ['first_execution', 'first_execution_less_extra_finalizations_seconds']]) {
   const baselineSeconds = baseStages?.[key], candidateSeconds = candidateStages?.[key];
   if (baselineSeconds > 0 && candidateSeconds > 0) {

@@ -8,6 +8,7 @@ import contextlib
 import hashlib
 import importlib.util
 import json
+import logging
 import os
 import shutil
 import subprocess
@@ -69,6 +70,7 @@ def inside(role):
         with patch.object(pool, "invoke", local_invoke), patch.object(pool, "receive", read_fragment):
             module("benchmark-worker").main()
         return
+    logging.basicConfig(level=logging.INFO)
     with patch("boto3.client"):
         shared = cloud.shared_parser()
 
@@ -88,12 +90,19 @@ def inside(role):
                 shutil.copyfileobj(args["Body"], out, 1024**2)
             return {"VersionId": "fixture-world-v1"}
 
+        # The first four os.times() fields include this worker and its reaped subprocesses.
+        cpu_start = sum(os.times()[:4])
         started = time.monotonic()
         with patch.object(shared, "S3", s3), patch.object(s3, "put_object", put_fragment):
             result = pool.handler(event, SimpleNamespace(get_remaining_time_in_millis=lambda: 900000))
+        seconds = time.monotonic() - started
+        cpu_seconds = sum(os.times()[:4]) - cpu_start
+        peak = next((p for p in (Path("/sys/fs/cgroup/memory.peak"),
+                                 Path("/sys/fs/cgroup/memory/memory.max_usage_in_bytes")) if p.is_file()), None)
         write_atomic(exchange / (event["nonce"] + ".metrics"), {
-            "index": event["index"], "seconds": time.monotonic() - started,
+            "index": event["index"], "seconds": seconds, "cpu_seconds": cpu_seconds,
             "bytes": sum(size for _, size in result["files"]),
+            **({"peak_memory_bytes": int(peak.read_text())} if peak else {}),
         })
         write_atomic(exchange / (event["nonce"] + ".reply"), result)
 
@@ -162,7 +171,7 @@ def controller():
                   "--cpus","1.700396","--entrypoint","/var/lang/bin/python3.12","-e","PYTHONPATH=/var/task",
                   "-e","PYTHONDONTWRITEBYTECODE=1","-e","AWS_EC2_METADATA_DISABLED=true","-e","AWS_DEFAULT_REGION=us-east-1",
                   "-e","ENVIRONMENT=dev","-e","H1_UPLOADS_BUCKET=contract-fixture-bucket","-e","H1_WORLD_BUCKET=fixture-worlds",
-                  "-e","H1_MAX_SIZE_BYTES=536870912","-e","H1_MAX_SOURCE_TICKS=432000","-e","H1_MAX_PLAYERS=16",
+                  "-e","H1_MAX_SIZE_BYTES=536870912","-e","H1_MAX_SOURCE_TICKS=540000","-e","H1_MAX_PLAYERS=16",
                   "-e","H1_WORKER_IMAGE_DIGEST="+image]
         for source, target in [(pkg,"/checks"),(pkg/"tests","/var/task/h1_film/tests"),(inputs,"/input")]:
             common.extend(["-v",f"{source}:{target}:ro"])
@@ -238,6 +247,7 @@ def controller():
             (exchange / "stop").touch()
             if parent.returncode or any(c.wait() for c in children.values()):
                 raise RuntimeError("Packaged run failed, see " + str(output))
+            metrics = []
             if args.workers:
                 fallbacks = (output/"parent.log").read_text().count("h1_world_fallback")
                 assert fallbacks == int(args.fail_world is not None)
@@ -251,6 +261,14 @@ def controller():
                 else:
                     tracks = report.get("match_tracks", {}).get("client_count", 0)
                     assert min(tracks, args.workers)*report["envelope"]["ticks"] < 8192
+            if args.initial_only and args.fail_world is None:
+                path = evidence / "stages.json"
+                stages = json.loads(path.read_text())
+                stages["aggregate_worker_seconds"] = stages["first_execution_seconds"] + sum(m["seconds"] for m in metrics)
+                parent_peak = stages.get("memory.peak") or stages.get("memory/memory.max_usage_in_bytes")
+                if parent_peak and all("peak_memory_bytes" in m for m in metrics):
+                    stages["peak_worker_memory_bytes"] = max([int(parent_peak)] + [m["peak_memory_bytes"] for m in metrics])
+                path.write_text(json.dumps(stages, indent=2))
         finally:
             for name, process in {"parent": parent, **children}.items():
                 if process is not None and process.poll() is None:
