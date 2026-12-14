@@ -3,7 +3,7 @@ import {TICK_RATE_EXPORTER,sourceRateKey,sourceReplayName,analyticsStride} from 
 import {sourceTickLimit} from './film-limits.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { closeSync, openSync } from 'node:fs';
+import { closeSync, constants, openSync } from 'node:fs';
 import { copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +20,7 @@ import {buildSniperKills, samplesBeforeMismatch, verifyShooterSources} from './s
 import {ClientDesync,completedClientDesync,canVerifyRejectedClient,clientDesyncEvidence} from './client-desync.mjs';
 import {ClientRosterMismatch,completedClientRosterMismatch} from './client-roster.mjs';
 import {inspectMatchFilm,matchFilmPolicy} from './match-film.mjs';
+import {rosterAudit} from './stats-roster.mjs';
 import {buildGameplayMetrics} from './gameplay-source.mjs';
 import {buildStuckGrenades, STUCK_EXPORTER} from './stuck-grenades.mjs';
 import {applySniperFeed} from './kill-feed.mjs';
@@ -145,8 +146,6 @@ async function convertAttempt(options, opening) {
   const missingMapSize = ['h1-performance-beta5-p9818-wasm-v1', 'h1-performance-beta6-p9839-wasm-v1', 'h1-performance-beta7-p9844-wasm-v1', 'h1-performance-beta8-p9848-wasm-v1', 'h1-performance-beta9-p9871-wasm-v1'].includes(profile.id) && envelope.map_bytes === 0;
   if (missingMapSize) assert.ok(values['map-catalog'], 'Missing recorded size requires a reviewed map catalog');
   else assert.equal(actualMapSize, native.envelope.map_bytes, 'Map size differs from recorded cache');
-  const [filmHash, mapHash] = await Promise.all([sha256(values.film), sha256(map)]);
-  if (inspected) assert.equal(filmHash, inspected.filmHash, 'Inspected client source changed');
   const engineHashes = engine.hashes;
   let mapBinding;
   if (values['map-catalog']) {
@@ -154,8 +153,12 @@ async function convertAttempt(options, opening) {
     mapBinding = resolveMap(profile, native.envelope,
       JSON.parse(await readFile(values['map-catalog'], 'utf8')), buildMatching, playback);
     assert.equal(actualMapSize, mapBinding.size_bytes, 'Raw map size differs from catalog');
-    assert.equal(mapHash, mapBinding.sha256, 'Raw map differs from its catalog binding');
   }
+  // Verify the private copies below against these pins before starting playback.
+  const [filmHash, mapHash] = await Promise.all([
+    inspected ? inspected.filmHash : sha256(values.film),
+    mapBinding?.sha256 ?? sha256(map),
+  ]);
   if (values.reference) {
     assert.equal(filmHash, native.provenance.film_sha256, 'Film differs from native baseline');
     assert.equal(mapHash, native.provenance.map_sha256, 'Map differs from native baseline');
@@ -170,10 +173,12 @@ async function convertAttempt(options, opening) {
   await mkdir(join(work, 'stats'));
   await mkdir(join(work, 'films'));
   const stagedFilm = join(work, 'input.h1film'), stagedMap = join(work, 'maps', native.envelope.map + '.map');
-  await Promise.all([copyFile(map, stagedMap), copyFile(values.film, stagedFilm)]);
+  await Promise.all([copyFile(map, stagedMap, constants.COPYFILE_FICLONE),
+    copyFile(values.film, stagedFilm, constants.COPYFILE_FICLONE)]);
   let playbackFilm='input.h1film';
   let verifyHostFirst = false;
   let preparedMatch;
+  let firstRosterChange;
   if(['beta6','beta7','beta8', 'beta9'].includes(profile.port)&&!values['client-view']) {
     const bytes=await readFile(join(work,playbackFilm));
     if(bytes.readUInt32LE(64)===536) {
@@ -183,7 +188,13 @@ async function convertAttempt(options, opening) {
       verifyHostFirst = profile.exporter_revision >= EMPTY_CLIENT_BUILD_EXPORTER && match.parts.some(p => p.envelope.build === '');
       playbackFilm='authoritative.h1film';
       await writeFile(join(work,playbackFilm),bytes.subarray(match.host_offset,match.host_offset+match.host_size),{flag:'wx'});
-      assert.deepEqual(await readEnvelope(join(work,playbackFilm),envelopeOptions),envelope,'Embedded host envelope differs');
+      const hostOptions = {...envelopeOptions};
+      if (values.analytics && hostOptions.botAwareHost) {
+        // The inner host comes from the exact match bytes checked against filmHash above.
+        firstRosterChange = Infinity;
+        hostOptions.observeRosterChange = tick => { firstRosterChange = Math.min(firstRosterChange, tick); };
+      }
+      assert.deepEqual(await readEnvelope(join(work,playbackFilm),hostOptions),envelope,'Embedded host envelope differs');
     }
   }
   if (values.reference) await copyFile(join(values.reference, 'request.json'), join(stage, 'request.json'));
@@ -408,6 +419,10 @@ async function convertAttempt(options, opening) {
       assert.equal(encoding.analytics.ticks, Math.ceil(statisticsTicks / stride));
       assert.equal((await stat(path)).size, encoding.analytics.size_bytes);
       report.analytics = { ...encoding.analytics, sha256: await sha256(path) };
+      if (firstRosterChange !== undefined) {
+        const endTick = end ?? envelope.ticks;
+        report.stats_roster = rosterAudit(envelope, filmHash, 0, endTick, firstRosterChange >= endTick);
+      }
     }
     if (values['trusted-local']) {
       report.encoding = Object.fromEntries(Object.entries(encoding).filter(([key]) => key !== 'source_events'));

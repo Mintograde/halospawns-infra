@@ -410,21 +410,30 @@ class CloudTests(unittest.TestCase):
         source.update(
             size_bytes=len(data), sha256=cloud.hashlib.sha256(data).hexdigest()
         )
-        self.shared.S3.head_object.return_value = {
-            "ContentLength": len(data),
-            "VersionId": source["s3_version_id"],
-            "ContentType": "application/octet-stream",
-        }
         self.shared.S3.get_object.side_effect = lambda **kw: {
             "ContentLength": len(data),
             "VersionId": source["s3_version_id"],
+            "ContentType": "application/octet-stream",
+            "Metadata": {"fixture": "film"},
             "Body": io.BytesIO(data),
         }
         with tempfile.TemporaryDirectory() as temp:
-            self.assertEqual(cloud.download(source, Path(temp) / "source"), source)
+            metadata = {}
+            self.assertEqual(cloud.download(source, Path(temp) / "source", metadata=metadata), source)
+            self.assertEqual(metadata, {"content_type": "application/octet-stream", "metadata": {"fixture": "film"}})
             source["sha256"] = "a" * 64
             with self.assertRaises(cloud.FilmError):
                 cloud.download(source, Path(temp) / "tampered")
+            for field, value in (("VersionId", "other"), ("ContentLength", len(data) + 1), ("ContentType", "text/plain")):
+                response = self.shared.S3.get_object.side_effect()
+                response[field] = value
+                with self.subTest(field=field), patch.object(self.shared.S3, "get_object", return_value=response):
+                    path = Path(temp) / "rejected"
+                    with self.assertRaises(cloud.FilmError):
+                        cloud.download(source, path)
+                    self.assertFalse(path.exists())
+                    self.assertTrue(response["Body"].closed)
+        self.shared.S3.head_object.assert_not_called()
         self.assertEqual(
             self.shared.S3.get_object.call_args.kwargs["VersionId"],
             source["s3_version_id"],

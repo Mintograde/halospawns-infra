@@ -355,34 +355,26 @@ def download(source, path, *, raw_map=False, client_view=False, metadata=None):
         "Key": source["s3_key"],
         "VersionId": source["s3_version_id"],
     }
-    head = s3.head_object(**args)
-    size = head["ContentLength"]
+    size = source["size_bytes"]
     bound = 256 * 1024 * 1024 if raw_map else limits()["SIZE_BYTES"]
-    require(0 < size <= bound and size == source["size_bytes"])
-    require(head.get("VersionId") == source["s3_version_id"])
-    if not raw_map:
-        require(
-            head.get("ContentType")
-            in {"application/octet-stream", "application/x-h1film"}
-        )
+    require(0 < size <= bound)
     digest, count = hashlib.sha256(), 0
     response = s3.get_object(**args)
-    require(
-        response.get("VersionId") == source["s3_version_id"]
-        and response["ContentLength"] == size
-    )
-    with response["Body"] as stream, path.open("xb") as target:
-        while chunk := stream.read(1024 * 1024):
-            count += len(chunk)
-            require(count <= size)
-            digest.update(chunk)
-            target.write(chunk)
+    with response["Body"] as stream:
+        require(response.get("VersionId") == source["s3_version_id"] and response["ContentLength"] == size)
+        require(raw_map or response.get("ContentType") in {"application/octet-stream", "application/x-h1film"})
+        with path.open("xb") as target:
+            while chunk := stream.read(1024 * 1024):
+                count += len(chunk)
+                require(count <= size)
+                digest.update(chunk)
+                target.write(chunk)
     require(count == size)
     actual = digest.hexdigest()
     require("sha256" not in source or source["sha256"] == actual)
     if metadata is not None:
         metadata.update(
-            content_type=head.get("ContentType"), metadata=head.get("Metadata", {})
+            content_type=response.get("ContentType"), metadata=response.get("Metadata", {})
         )
     return {**source, "sha256": actual}
 
@@ -906,15 +898,18 @@ def build_products(job, film, directory, work, deadline, source_metadata):
     )
     payload.update(source_kind="h1film", h1film=proof,
                    h1film_settings=film_settings)
-    roster_path = work / "stats-roster.json"
-    run_bounded(
-        ["node", str(Path(os.environ.get("H1_NODE_ROOT", "/var/task")) / "runtime/stats-roster.mjs"),
-         str(film), str(proof.get("match_start_source_tick") or 0),
-         str(proof.get("match_end_source_tick") if proof.get("match_end_source_tick") is not None
-             else proof["source_tick_count"])],
-        work, deadline - 30, output_name=roster_path.name,
-    )
-    payload.setdefault("metadata", {})["stats_roster"] = json.loads(roster_path.read_text())
+    start = proof.get("match_start_source_tick") or 0
+    end = proof["match_end_source_tick"] if proof["match_end_source_tick"] is not None else proof["source_tick_count"]
+    roster = report.get("stats_roster")
+    if roster is not None and roster["start_tick"] == start:
+        require(roster["end_tick"] == end and roster["source_sha256"] == source["sha256"])
+    else:
+        roster_path = run_bounded(
+            ["node", str(NODE_ROOT / "runtime/stats-roster.mjs"), str(film), str(start), str(end)],
+            work, deadline - 30, output_name="stats-roster.json",
+        )
+        roster = json.loads(roster_path.read_text())
+    payload.setdefault("metadata", {})["stats_roster"] = roster
     if proof["analytics_revision"] >= 3:
         native = encoding["native_analytics"]
         validate_schema("native-analytics", native)

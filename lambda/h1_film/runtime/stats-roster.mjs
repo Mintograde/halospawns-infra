@@ -50,10 +50,13 @@ export async function auditRoster(path, start, end) {
   const extended=bytes.readUInt32LE(64)>=480;
   const offset=extended?bytes.readUInt32LE(448):0, size=extended?bytes.readUInt32LE(452):0;
   assert.ok(offset+size<=bytes.length);
-  const host=envelope.network?.host;
-  const bots=host?.bot_slots?.length ?? (envelope.format===3 && envelope.network ? null : envelope.bots??0);
-  return {version:1,source_sha256:createHash('sha256').update(bytes).digest('hex'),
-    start_tick:start,end_tick:end,stable:stableNetworkRoster(bytes.subarray(offset,offset+size),start,end),
+  return rosterAudit(envelope,createHash('sha256').update(bytes).digest('hex'),start,end,
+    stableNetworkRoster(bytes.subarray(offset,offset+size),start,end));
+}
+
+export function rosterAudit(envelope, sourceHash, start, end, stable) {
+  const bots=envelope.network?.host?.bot_slots?.length ?? (envelope.format===3 && envelope.network ? null : envelope.bots??0);
+  return {version:1,source_sha256:sourceHash,start_tick:start,end_tick:end,stable,
     bot_count:bots,initial_player_count:envelope.players};
 }
 

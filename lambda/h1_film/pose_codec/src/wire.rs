@@ -145,6 +145,23 @@ struct Run {
     previous: Vec<DQuat>,
 }
 
+#[derive(Default)]
+struct LastPose {
+    nodes: Pose,
+    origin: [u64; 3],
+    starting_rotations: Vec<DQuat>,
+}
+
+impl LastPose {
+    fn matches(&self, nodes: &[pose::Node], origin: [u64; 3], rotations: &[DQuat]) -> bool {
+        self.origin == origin && self.nodes.len() == nodes.len()
+            && self.nodes.iter().zip(nodes).all(|(a, b)| a.map(f64::to_bits) == b.map(f64::to_bits))
+            && self.starting_rotations.len() == rotations.len()
+            && self.starting_rotations.iter().zip(rotations).all(|(a, b)|
+                a.to_array().map(f64::to_bits) == b.to_array().map(f64::to_bits))
+    }
+}
+
 #[derive(Default, Serialize)]
 pub struct Counts {
     pub poses: u64,
@@ -175,6 +192,7 @@ pub struct Encoder {
     runs: Vec<Run>,
     latest: [Option<usize>; MAX_PLAYERS],
     quantizers: [Option<pose::Quantizer>; MAX_PLAYERS],
+    last_poses: [LastPose; MAX_PLAYERS],
     counts: Counts,
     tick_count: usize,
 }
@@ -189,6 +207,7 @@ impl Encoder {
             runs: Vec::new(),
             latest: [None; MAX_PLAYERS],
             quantizers: std::array::from_fn(|_| None),
+            last_poses: std::array::from_fn(|_| LastPose::default()),
             counts: Counts::default(),
             tick_count: 0,
         })
@@ -296,21 +315,33 @@ impl Encoder {
             };
             let r = &mut runs[ri];
             let start = r.values.len();
-            r.values.resize(start + pose.len(), [0; 8]);
-            let values = &mut r.values[start..];
-            let quantized = quantizers[pi]
-                .as_mut()
-                .ok_or("pose quantizer missing")?
-                .quantize_into(&pose, pose::origin(p), s, &mut r.previous, values);
-            counts.poses += 1;
-            // The quantizer decoded these integers and checked every rounded
-            // matrix against the source. The wire verifier checks the stored tracks.
-            if quantized.is_none() {
-                counts.raw_poses += 1;
-                r.previous.clear();
-                values.fill([0; 8]);
-                r.raw.push((r.frame_count, pose.into_owned()));
+            let origin = pose::origin(p);
+            let origin_bits = origin.to_array().map(f64::to_bits);
+            let last = &mut self.last_poses[pi];
+            if previous.is_some() && last.matches(&pose, origin_bits, &r.previous) {
+                // Same rig, settings, source matrix bits and starting quaternion history.
+                // The preceding call already checked these values against rounded world poses.
+                r.values.extend_from_within(start - pose.len()..start);
+            } else {
+                r.values.resize(start + pose.len(), [0; 8]);
+                let values = &mut r.values[start..];
+                last.starting_rotations.clone_from(&r.previous);
+                let quantized = quantizers[pi]
+                    .as_mut()
+                    .ok_or("pose quantizer missing")?
+                    .quantize_into(&pose, origin, s, &mut r.previous, values);
+                last.nodes.clear();
+                if quantized.is_some() {
+                    last.nodes.extend_from_slice(&pose);
+                    last.origin = origin_bits;
+                } else {
+                    counts.raw_poses += 1;
+                    r.previous.clear();
+                    values.fill([0; 8]);
+                    r.raw.push((r.frame_count, pose.into_owned()));
+                }
             }
+            counts.poses += 1;
             r.frame_count += 1;
             removed[pi] = p
                 .as_object_mut()
@@ -563,6 +594,35 @@ pub fn unpack(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeated_poses_match_fresh_quantization_across_history_changes() {
+        for preset in ["local3-fine", "hierarchy-balanced"] {
+            let settings = Settings::preset(preset).unwrap();
+            let new_encoder = || Encoder::new(&settings, &crate::skeletons(), true).unwrap();
+            let (mut cached, mut fresh) = (new_encoder(), new_encoder());
+            for tick in 0..28 {
+                let mut node = [0.; 13];
+                node[3] = 1.;
+                let angle = if tick < 5 { 2.9 } else { -2.9 };
+                node[4..].copy_from_slice(&glam::DMat3::from_rotation_z(angle).to_cols_array());
+                if tick == 11 { node[0] = -0.; }
+                if tick == 14 { node[3] = 0.; }
+                let pose = vec![node; 19];
+                let mut source = serde_json::json!({"players":[{"model_nodes":[],
+                    "object_ref": if tick < 21 {1} else {2},
+                    "player_object_data":{"tag_name":"characters\\cyborg_mp\\cyborg_mp",
+                        "x":if tick < 8 {0.} else {1.}}}]});
+                if tick == 19 { source["players"] = serde_json::json!([]); }
+                let typed = std::array::from_fn(|i| (i == 0 && tick != 19).then_some(pose.as_slice()));
+                fresh.last_poses[0].nodes.clear();
+                fresh.push_typed_recycling(&mut source.clone(), typed).unwrap();
+                cached.push_typed_recycling(&mut source, typed).unwrap();
+            }
+            assert!(cached.counts.raw_poses > 0);
+            assert_eq!(cached.finish(b"base").unwrap().0, fresh.finish(b"base").unwrap().0);
+        }
+    }
 
     #[test]
     fn typed_pose_api_rejects_missing_placeholders_nonfinite_and_unknown_models() {

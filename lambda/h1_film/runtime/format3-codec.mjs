@@ -6,6 +6,23 @@ export function fnv1a(bytes, hash=0x811c9dc5) {
   return hash>>>0;
 }
 
+// FTCK and FNET store many small length-prefixed blocks. Keep one bounded
+// read-ahead window so the header and payload usually share a filesystem read.
+export function sectionReader(file, start, end) {
+  let window = Buffer.alloc(0), base = start;
+  return async function read(offset, length) {
+    assert.ok(offset >= start && length >= 0 && offset <= end && length <= end - offset,
+      'Read outside film section');
+    if (offset < base || offset + length > base + window.length) {
+      base = offset;
+      window = Buffer.allocUnsafe(Math.min(end - offset, Math.max(256 * 1024, length)));
+      assert.equal((await file.read(window, 0, window.length, offset)).bytesRead, window.length,
+        'Truncated film section');
+    }
+    return window.subarray(offset - base, offset - base + length);
+  };
+}
+
 // Pinned upstream blampc_film_net_uncolumns: time/head byte columns followed
 // by payload groups sorted by (kind,size), with keyed XOR history per block.
 export function unpackNetworkColumns(bytes,count) {
@@ -44,17 +61,16 @@ export function unpackNetworkColumns(bytes,count) {
 }
 
 export async function inspectTickBlocks(file,start,end,frames,observeBlock) {
+  const read = sectionReader(file, start, end);
   let at=start,rawTotal=0,frameTotal=0;
   while(at<end) {
     assert.ok(at+32<=end,'Truncated FTCK header');
-    const head=Buffer.alloc(32);
-    assert.equal((await file.read(head,0,32,at)).bytesRead,32);
+    const head=await read(at,32);
     const w=Array.from({length:8},(_,i)=>head.readUInt32LE(i*4));
     assert.ok(w[0]===0x4b435446&&w[1]>0&&w[1]<=16*1024*1024&&w[2]>0&&w[3]<=1,'Invalid FTCK block');
     assert.equal(w[4],rawTotal,'Noncontiguous tick stream');
     assert.ok(at+32+w[2]<=end,'Truncated FTCK payload');
-    const packed=Buffer.alloc(w[2]);
-    assert.equal((await file.read(packed,0,packed.length,at+32)).bytesRead,packed.length);
+    const packed=await read(at+32,w[2]);
     const raw=w[3]&1?unpackMszip(packed,w[1]):packed;
     assert.equal(raw.length,w[1],'FTCK size mismatch');
     assert.equal(fnv1a(packed),w[7],'FTCK checksum mismatch');

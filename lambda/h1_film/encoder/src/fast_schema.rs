@@ -24,6 +24,7 @@ pub enum Validator {
         maximum: usize,
         fields: AHashMap<String, Self>,
         required: Vec<String>,
+        closed_with_declared_requirements: bool,
         additional: Box<Self>,
     },
     OneOf(Vec<Self>),
@@ -146,10 +147,8 @@ impl Validator {
                         .unwrap_or(Self::Any(true)),
                 ),
             },
-            "object" => Self::Object {
-                minimum: bound("minProperties", 0),
-                maximum: bound("maxProperties", usize::MAX),
-                fields: schema
+            "object" => {
+                let fields: AHashMap<String, Self> = schema
                     .get("properties")
                     .and_then(Value::as_object)
                     .into_iter()
@@ -157,8 +156,8 @@ impl Validator {
                     .map(|(key, child)| {
                         Ok((key.clone(), Self::compile(child, document, depth + 1)?))
                     })
-                    .collect::<Result<_, Box<dyn Error>>>()?,
-                required: schema
+                    .collect::<Result<_, Box<dyn Error>>>()?;
+                let required: Vec<String> = schema
                     .get("required")
                     .and_then(Value::as_array)
                     .into_iter()
@@ -168,15 +167,24 @@ impl Validator {
                             .map(str::to_owned)
                             .ok_or("invalid required field".into())
                     })
-                    .collect::<Result<_, Box<dyn Error>>>()?,
-                additional: Box::new(
+                    .collect::<Result<_, Box<dyn Error>>>()?;
+                let additional = Box::new(
                     schema
                         .get("additionalProperties")
                         .map(|v| Self::compile(v, document, depth + 1))
                         .transpose()?
                         .unwrap_or(Self::Any(true)),
-                ),
-            },
+                );
+                Self::Object {
+                    minimum: bound("minProperties", 0),
+                    maximum: bound("maxProperties", usize::MAX),
+                    closed_with_declared_requirements: matches!(*additional, Self::Any(false))
+                        && required.iter().all(|key| fields.contains_key(key)),
+                    fields,
+                    required,
+                    additional,
+                }
+            }
             _ => unreachable!(),
         })
     }
@@ -226,10 +234,14 @@ impl Validator {
                 maximum,
                 fields,
                 required,
+                closed_with_declared_requirements,
                 additional,
             } => value.as_object().is_some_and(|values| {
                 (*minimum..=*maximum).contains(&values.len())
-                    && required.iter().all(|key| values.contains_key(key))
+                    // If every declared key is present, checking each key below also
+                    // proves required-field coverage. An unknown key still fails.
+                    && ((*closed_with_declared_requirements && values.len() == fields.len())
+                        || required.iter().all(|key| values.contains_key(key)))
                     && values
                         .iter()
                         .all(|(key, value)| fields.get(key).unwrap_or(additional).is_valid(value))
@@ -247,6 +259,22 @@ impl Validator {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn complete_objects_still_reject_unknown_and_missing_required_fields() {
+        for additional in [true, false] {
+            for required in [json!(["x"]), json!(["undeclared"])] {
+                let schema = json!({"type":"object","properties":{"x":{"type":"integer"},"y":{"type":"boolean"}},
+                    "required":required,"additionalProperties":additional});
+                let compiled = Validator::compile(&schema, &schema, 0).unwrap();
+                let reference = jsonschema::validator_for(&schema).unwrap();
+                for value in [json!({"x":3,"y":true}), json!({"y":true,"undeclared":1}),
+                    json!({"x":3}), json!({"x":false,"y":true}), json!({})] {
+                    assert_eq!(compiled.is_valid(&value), reference.is_valid(&value));
+                }
+            }
+        }
+    }
 
     #[test]
     fn every_definition_matches_reference_at_type_and_numeric_boundaries() {

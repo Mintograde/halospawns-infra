@@ -29,7 +29,7 @@ fn schema_field<'a>(validator: &'a Validator, key: &str) -> Option<&'a Validator
 
 impl Layout {
     pub(super) fn compile(projection: &Projection, validator: &Validator) -> Option<Self> {
-        if !matches!(projection.revision, 4 | 5) || MAX_JSON_DEPTH < 8 {
+        if !pose_world_revision(projection.revision) || MAX_JSON_DEPTH < 8 {
             return None;
         }
         let CompiledProjection::Array {
@@ -124,7 +124,7 @@ mod tests {
 
     #[test]
     fn typed_pose_schema_proof_matches_complete_validation() {
-        for revision in [4, 5] {
+        for revision in [4, 5, 17, 19] {
             let projection = Projection::load_revision(revision).unwrap();
             let validator = Validator::for_revision(revision).unwrap();
             let layout = Layout::compile(&projection, &validator).unwrap();
@@ -141,7 +141,7 @@ mod tests {
                 source["players"][0]["model_nodes"][0][0] = Value::from(value);
                 let player = source["players"][0].clone();
                 // Exercise the final supported slot in the expanded revision.
-                if revision == 5 {
+                if revision != 4 {
                     source["players"] = Value::Array(vec![player; h1_pose_codec::MAX_PLAYERS]);
                 }
                 let source_players = source["players"].as_array().unwrap().len();

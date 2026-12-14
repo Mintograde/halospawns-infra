@@ -37,6 +37,7 @@ impl NativeAnalytics {
     // end-tick counters. These timelines are cumulative, never sampled deltas.
     pub fn observe(&mut self, tick: &Value, ordinal: usize) -> Result<(), Box<dyn Error>> {
         let players = tick["players"].as_array().ok_or("missing native players")?;
+        let ended = self.ended || tick["game_ended_this_tick"].as_bool() == Some(true);
         for player in players {
             let slot = player["player_index"]
                 .as_u64()
@@ -48,11 +49,12 @@ impl NativeAnalytics {
                     .map(|(name, _)| (*name, Metric::default()))
                     .collect()
             });
-            if self.ended || tick["game_ended_this_tick"].as_bool() == Some(true) {
+            if ended {
                 continue;
             }
+            let metadata = &tick["game_meta"]["players"][slot.to_string()];
             for &(name, source) in METRICS {
-                let value = &tick["game_meta"]["players"][slot.to_string()][source];
+                let value = &metadata[source];
                 let metric = metrics.get_mut(name).unwrap();
                 if value.is_null() {
                     self.points -= metric.series.take().map_or(0, |series| series.len());

@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {createHash} from 'node:crypto';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {readEnvelope,verifyPlayback} from '../runtime/adapters/beta6-v3-120.mjs';
 import {fnv1a} from '../runtime/format3-codec.mjs';
+import {auditRoster,rosterAudit} from '../runtime/stats-roster.mjs';
 
 // Minimal envelope fixtures exercise the real section/roster/network reader.
 // The opaque tick payload is only for inspection, not simulation.
@@ -47,6 +49,25 @@ async function inspect(bytes,check) {
   finally {await rm(dir,{recursive:true,force:true});}
 }
 const read=bytes=>inspect(bytes,path=>readEnvelope(path,{allowClientView:true}));
+
+test('host roster observations match the source audit on both sides of the match end', async () => {
+  for (const [type, size] of [[3, 4], [4, 8], [6, 8], [7, 36]]) {
+    const bytes = fixture({records: [[0, 3, 4], [1, type, size]]});
+    const hash = createHash('sha256').update(bytes).digest('hex');
+    await inspect(bytes, async path => {
+      let firstChange = Infinity;
+      const envelope = await readEnvelope(path, {
+        botAwareHost: true,
+        observeRosterChange(tick) { firstChange = Math.min(firstChange, tick); },
+      });
+      assert.equal(firstChange, type === 3 ? Infinity : 1);
+      for (const end of [0, 1, 2]) {
+        assert.deepEqual(rosterAudit(envelope, hash, 0, end, firstChange >= end),
+          await auditRoster(path, 0, end));
+      }
+    });
+  }
+});
 
 test('Beta 6 network lobby bot settings do not add participants; local bots still do',async()=>{
   for(const client of [false,true]) {

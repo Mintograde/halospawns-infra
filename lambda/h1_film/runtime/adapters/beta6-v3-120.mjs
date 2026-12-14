@@ -4,7 +4,7 @@ import { inflateRawSync } from 'node:zlib';
 import { verifyPlayback as verifyBasePlayback } from './film-v2-120.mjs';
 import {classifyNetworkHost,readHostRosterEvidence} from '../network-host.mjs';
 import {observeDamageOwner} from '../roster-recovery.mjs';
-import {unpackNetworkColumns,inspectTickBlocks} from '../format3-codec.mjs';
+import {unpackNetworkColumns,inspectTickBlocks,sectionReader} from '../format3-codec.mjs';
 
 export function unpackMszip(packed, expected) {
   assert.ok(packed.length >= 24 && packed.readUInt32LE(0) === 0xc0e5510a
@@ -51,7 +51,8 @@ const CLIENT_BATCH_STRIDES = new Map([[74,8],[75,11],[76,5],[77,3],[78,5]]);
 
 async function inspectNetwork(file, offset, size, firstTick, ticks, players, localPlayers, recoveryContext, clientView = false, observeRecord) {
   assert.ok(size >= 32 && size <= 96 * 1024 * 1024 + 32, 'Invalid FNET size');
-  const header = await readBlock(file, offset, 32);
+  const read = sectionReader(file, offset, offset + size);
+  const header = await read(offset, 32);
   const words = Array.from({ length: 8 }, (_, index) => header.readUInt32LE(index * 4));
   assert.ok(words[0] === 0x54454e46 && words[1] === 2 && words[2] === 32, 'Unsupported FNET layout');
   const capped = clientView && recoveryContext.allowCappedClientNetwork && words[5] === 1;
@@ -68,12 +69,12 @@ async function inspectNetwork(file, offset, size, firstTick, ticks, players, loc
   const sizes = new Map([[1, 68], [2, 108], [3, 4], [4, 8], [5, 0], [6, 8], [7, 36], [8, 124], [9, 0], [10, 32], [11, 56], [12, 20], [14, 8], [15, 0]]);
   for (let block = 0; block < words[6]; block++) {
     assert.ok(cursor + 24 <= size, 'Truncated FNET block');
-    const entry = await readBlock(file, offset + cursor, 24);
+    const entry = await read(offset + cursor, 24);
     const [rawSize, packedSize, first, last, records, flags] = Array.from({ length: 6 }, (_, index) => entry.readUInt32LE(index * 4));
     cursor += 24;
     assert.ok(rawSize > 0 && rawSize <= 16 * 1024 * 1024 && packedSize > 0 && cursor + packedSize <= size
       && records > 0 && records <= Math.floor(rawSize / 8) && flags <= 3, 'Invalid FNET block bounds');
-    const packed = await readBlock(file, offset + cursor, packedSize);
+    const packed = await read(offset + cursor, packedSize);
     const expanded = flags & 1 ? unpackMszip(packed, rawSize) : packed;
     const raw = flags & 2 ? unpackNetworkColumns(expanded, records) : expanded;
     assert.equal(raw.length, rawSize, 'FNET raw size mismatch');
@@ -121,6 +122,7 @@ async function inspectNetwork(file, offset, size, firstTick, ticks, players, loc
       }
       if (tick === 0 && (type === 4 || type === 7)) initialRosterChanged = true;
       if (type === 6 || type === 7) rosterChanged = true;
+      if (type === 4 || type === 6 || type === 7) recoveryContext.observeRosterChange?.(tick);
       if (type === 2 && tick < firstTick + ticks) observeDamageOwner(owners, raw.subarray(position+8,position+8+length),tick);
       if (type === 7) {
         const handle = raw.readUInt32LE(position + 8), slot = handle & 65535;
@@ -177,7 +179,7 @@ async function inspectNetwork(file, offset, size, firstTick, ticks, players, loc
     max_player_slot: maxPlayerSlot, ...(host ? { host } : {}), ...(roster_recovery ? {roster_recovery} : {}) };
 }
 
-export async function readEnvelope(path, {allowClientView = false,botAwareHost = false, allowCappedClientNetwork = false, observeTickBlock, observeRecord} = {}) {
+export async function readEnvelope(path, {allowClientView = false,botAwareHost = false, allowCappedClientNetwork = false, observeTickBlock, observeRecord, observeRosterChange} = {}) {
   const file = await open(path, 'r');
   try {
     const { size } = await file.stat();
@@ -286,6 +288,7 @@ export async function readEnvelope(path, {allowClientView = false,botAwareHost =
     const net = universal ? await inspectNetwork(file, netOffset, netSize, words[10], words[11], players, words[25], {
       botAwareHost,allowCappedClientNetwork,rosterEvidence,teams:words[30],namesSize,ffa:Boolean(variant && variant.readInt32LE(128+19*4) === 0
         && variant.readInt32LE(128+25*4) === 0 && head.readUInt32LE(472) === 0),
+      observeRosterChange,
     }, clientView, observeRecord) : undefined;
     if (net?.roster_recovery) players = net.roster_recovery.initial_player_count;
     return { format: 3, protocol_revision: words[2], tick_rate: words[3], ticks: words[11], players, map,

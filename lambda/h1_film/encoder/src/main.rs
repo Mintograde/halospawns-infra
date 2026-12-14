@@ -302,13 +302,14 @@ impl Observations {
             if ordinal == 0 {
                 self.initial_counters.insert(id, counters.clone());
             }
-            let before = self.previous.remove(&id);
-            if before.as_ref() == Some(&counters) {
-                // No counter delta, grenade transition or body replacement can
-                // produce an event here. Keep the exact incoming numeric values.
-                self.previous.insert(id, counters);
+            if let Some(previous) = self.previous.get_mut(&id)
+                && *previous == counters
+            {
+                // Equal JSON numbers can have distinct representations, e.g. signed zero.
+                *previous = counters;
                 continue;
             }
+            let before = self.previous.remove(&id);
             let name = player["name"]
                 .as_str()
                 .map(str::to_owned)

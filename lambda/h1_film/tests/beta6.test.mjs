@@ -3,7 +3,7 @@ import test from 'node:test';
 import {mkdtemp,open,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {fnv1a,unpackNetworkColumns,inspectTickBlocks} from '../runtime/format3-codec.mjs';
+import {fnv1a,unpackNetworkColumns,inspectTickBlocks,sectionReader} from '../runtime/format3-codec.mjs';
 import {inspectMatchFilm} from '../tools/inspect-match-film.mjs';
 
 test('format 3 network columns restore times and keyed state XOR',()=>{
@@ -32,6 +32,26 @@ test('format 3 tick blocks reject damaged bytes and false coverage',async()=>{
     const damaged=await open(path,'r');
     try {await assert.rejects(inspectTickBlocks(damaged,0,37,1),/checksum/);} finally {await damaged.close();}
   } finally {await rm(dir,{recursive:true,force:true});}
+});
+
+test('film section read-ahead keeps boundaries and retained block bytes',async()=>{
+  const bytes = Buffer.alloc(700000);
+  for (let i=0; i<bytes.length; i++) bytes[i]=i%251;
+  let reads=0;
+  const file = {async read(target, start, length, offset) {
+    reads++;
+    return {bytesRead:bytes.copy(target,start,offset,offset+length)};
+  }};
+  const read=sectionReader(file,4,bytes.length-5);
+  const first=await read(4,32);
+  assert.deepEqual(await read(36,1000),bytes.subarray(36,1036));
+  assert.equal(reads,1);
+  assert.deepEqual(await read(250000,300000),bytes.subarray(250000,550000));
+  assert.deepEqual(first,bytes.subarray(4,36));
+  assert.deepEqual(await read(bytes.length-11,6),bytes.subarray(-11,-5));
+  await assert.rejects(read(bytes.length-11,7),/outside/);
+  await assert.rejects(read(3,1),/outside/);
+  await assert.rejects(sectionReader(file,0,bytes.length+1)(bytes.length,1),/Truncated/);
 });
 
 test('match film inspection rejects unsupported and truncated tables',()=>{
