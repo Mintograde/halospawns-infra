@@ -70,7 +70,8 @@ variable "storage" {
       noncurrent_version_expiration_days = optional(number, 30)
     }), {})
     replay_viewer_artifacts = optional(object({
-      prefix = optional(string, "replays/derived/viewer")
+      prefix               = optional(string, "replays/derived/viewer")
+      glacier_instant_days = optional(number)
     }), {})
     heatmap_rollup_artifacts = optional(object({
       prefix                             = optional(string, "replays/derived/heatmap-rollups")
@@ -120,6 +121,15 @@ variable "storage" {
   validation {
     condition     = trim(var.storage.replay_viewer_artifacts.prefix, "/") != ""
     error_message = "Replay viewer artifact prefix must not be empty."
+  }
+
+  validation {
+    condition = var.storage.replay_viewer_artifacts.glacier_instant_days == null ? true : (
+      var.storage.replay_viewer_artifacts.glacier_instant_days >= 1 &&
+      floor(var.storage.replay_viewer_artifacts.glacier_instant_days) == var.storage.replay_viewer_artifacts.glacier_instant_days &&
+      can(regex("^[a-zA-Z0-9_./-]+$", var.storage.replay_viewer_artifacts.prefix))
+    )
+    error_message = "Viewer tiering needs a positive whole number of days and a literal viewer prefix."
   }
 
   validation {

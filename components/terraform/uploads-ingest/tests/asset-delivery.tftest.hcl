@@ -79,10 +79,10 @@ run "s3_default" {
     condition = (
       contains(local.immutable_replay_object_arns, "arn:aws:s3:::uploads-dev-283279960672/maps/processed/*/floors/v1/*.json") &&
       length([for b in aws_cloudfront_distribution.s3_distribution[0].ordered_cache_behavior : b
-        if b.path_pattern == "maps/processed/*/floors/v1/*.json" && !b.compress]) == 1 &&
+      if b.path_pattern == "maps/processed/*/floors/v1/*.json" && !b.compress]) == 1 &&
       contains(local.immutable_replay_object_arns, "arn:aws:s3:::uploads-dev-283279960672/heatmaps/precomputed/*") &&
       length([for b in aws_cloudfront_distribution.s3_distribution[0].ordered_cache_behavior : b
-        if b.path_pattern == "heatmaps/precomputed/*" && !b.compress]) == 1
+      if b.path_pattern == "heatmaps/precomputed/*" && !b.compress]) == 1
     )
     error_message = "Prepared heatmaps must require conditional writes and preserve stored gzip bytes."
   }
@@ -294,10 +294,74 @@ run "client_view_notification_and_retention" {
   assert {
     condition = contains(local.asset_download_object_arns,
       "${local.uploads_bucket_arn}/${local.replay_viewer_artifact_prefix}client-views/*/generations/*/h1-client-view-timeline.v1.*.json") && alltrue([
-      for arn in local.asset_download_object_arns : !strcontains(arn, "films/client-views/unprocessed/") && (
-        !endswith(arn, "/*.json") || arn == "${local.uploads_bucket_arn}/heatmaps/precomputed/v1/*/views/*.json"
-      )
+        for arn in local.asset_download_object_arns : !strcontains(arn, "films/client-views/unprocessed/") && (
+          !endswith(arn, "/*.json") || arn == "${local.uploads_bucket_arn}/heatmaps/precomputed/v1/*/views/*.json"
+        )
     ])
     error_message = "Only the generation-bound client timeline JSON may be delivered publicly."
+  }
+}
+
+run "viewer_tiering_opt_in" {
+  state_key = "assets"
+  command   = plan
+  assert {
+    condition = (
+      length([for r in aws_s3_bucket_lifecycle_configuration.replay_spatial_artifacts.rule : r if r.id == "replay-viewer-glacier-instant"]) == 0 &&
+      length(aws_s3_bucket_metric.viewer) == 0 && length(aws_s3_bucket_metric.viewer_candidate) == 0 &&
+      length(aws_lambda_function.viewer_tagger) == 0 && length(aws_cloudwatch_event_rule.viewer_tagger) == 0
+    )
+    error_message = "Stacks without an explicit transition must have no viewer rule, tagger or request metrics."
+  }
+}
+
+run "seven_day_viewer_tiering" {
+  state_key = "assets"
+  command   = plan
+  variables {
+    storage = {
+      allowed_cors_origins    = ["https://dev.halospawns.com"]
+      replay_viewer_artifacts = { glacier_instant_days = 7 }
+    }
+  }
+  assert {
+    condition = one([for r in aws_s3_bucket_lifecycle_configuration.replay_spatial_artifacts.rule : (
+      r.status == "Enabled" && one(r.transition).days == 7 && one(r.transition).storage_class == "GLACIER_IR" &&
+      one(one(r.filter).and).prefix == "replays/derived/viewer/" &&
+      one(one(r.filter).and).object_size_greater_than == 1048576 &&
+      one(one(r.filter).and).tags == tomap({ halospawns-viewer-tier = "eligible" }) &&
+      length(r.expiration) == 0 && length(r.noncurrent_version_expiration) == 0 && length(r.noncurrent_version_transition) == 0
+    ) if r.id == "replay-viewer-glacier-instant"])
+    error_message = "Transition only tagged large current viewers with no expiration or noncurrent action."
+  }
+  assert {
+    condition = (
+      aws_s3_bucket_metric.viewer[0].name == "replay-viewer" &&
+      one(aws_s3_bucket_metric.viewer[0].filter).prefix == "replays/derived/viewer/" &&
+      aws_s3_bucket_metric.viewer_candidate[0].name == "replay-viewer-days-3-to-7" &&
+      one(aws_s3_bucket_metric.viewer_candidate[0].filter).prefix == "replays/derived/viewer/" &&
+      one(aws_s3_bucket_metric.viewer_candidate[0].filter).tags == tomap({ halospawns-viewer-tier = "candidate" }) &&
+      aws_cloudwatch_event_rule.viewer_tagger[0].schedule_expression == "cron(0 0 * * ? *)" &&
+      one(aws_lambda_function.viewer_tagger[0].environment).variables["TRANSITION_DAYS"] == "7"
+    )
+    error_message = "Daily tagger must distinguish the day-three window from the whole viewer prefix."
+  }
+}
+
+run "three_day_viewer_tiering" {
+  state_key = "assets"
+  command   = plan
+  variables {
+    storage = {
+      allowed_cors_origins    = ["https://dev.halospawns.com"]
+      replay_viewer_artifacts = { glacier_instant_days = 3 }
+    }
+  }
+  assert {
+    condition = (
+      one([for r in aws_s3_bucket_lifecycle_configuration.replay_spatial_artifacts.rule : one(r.transition).days if r.id == "replay-viewer-glacier-instant"]) == 3 &&
+      length(aws_s3_bucket_metric.viewer_candidate) == 0 && length(aws_s3_bucket_metric.viewer) == 1
+    )
+    error_message = "The three-day setting must retire the comparison window and retain overall metrics."
   }
 }

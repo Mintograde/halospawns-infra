@@ -161,6 +161,8 @@ components:
           replays:
             visibility_timeout_seconds: 3600
         storage:
+          replay_viewer_artifacts:
+            glacier_instant_days: 7
           allowed_cors_origins:
             - https://dev.halospawns.com
             - http://127.0.0.1:5173

@@ -208,6 +208,27 @@ resource "aws_s3_bucket_lifecycle_configuration" "replay_spatial_artifacts" {
     }
   }
 
+  # Each retained generation has its own immutable key. A noncurrent-version
+  # transition would miss these objects. The tag excludes clips and sidecars.
+  dynamic "rule" {
+    for_each = local.viewer_transition_days[*]
+    content {
+      id     = "replay-viewer-glacier-instant"
+      status = "Enabled"
+      filter {
+        and {
+          prefix                   = local.replay_viewer_artifact_prefix
+          object_size_greater_than = local.viewer_min_bytes
+          tags                     = { (local.viewer_tier_tag) = "eligible" }
+        }
+      }
+      transition {
+        days          = rule.value
+        storage_class = "GLACIER_IR"
+      }
+    }
+  }
+
   depends_on = [module.uploads_bucket]
 }
 
