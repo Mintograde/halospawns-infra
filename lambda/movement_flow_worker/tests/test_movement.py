@@ -1,6 +1,7 @@
 """Run in the published Python runtime with the packaged native extractor."""
 import io
 import json
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -28,6 +29,44 @@ def extract(ticks, rate=30, start=0, end=432001):
 
 
 class MovementTests(unittest.TestCase):
+    def test_match_range_selects_the_verified_host_across_container_versions(self):
+        host_digest = worker.sha(b"host")
+        for version, magic in ((1, b"H1MV0001"), (3, b"H1MV0003"), (9, b"H1MV0009"), (10, b"H1MV0010"), (11, b"H1MV0011")):
+            with self.subTest(version=version):
+                world = {"id": "host-world", "kind": "world", "size_bytes": 4, "sha256": host_digest}
+                if version < 3:
+                    world["offset"] = 7
+                else:
+                    block = {"codec": "identity", "offset": 7, "logical_offset": 0,
+                             "size_bytes": 4, "decoded_size_bytes": 4}
+                    world["storage"] = {"blocks": [block]}
+                host = {"id": "host", "role": "host", "world": world["id"],
+                        "verification": {"hash_mismatches": 0, "seed_mismatches": 0}}
+                tracks = [host]
+                if version == 10:
+                    tracks.append({"id": "client-1", "role": "client", "status": "unavailable",
+                                   "failure": {"reason": "capped_network", "flags": 1,
+                                               "record_count": 42, "last_recorded_frame": 39}})
+                manifest = {"authoritative_track": "host", "tracks": tracks, "entries": [world]}
+                index = json.dumps(manifest).encode()
+                digest = worker.sha(index)
+                size = 64 + len(index) + 11
+                header = struct.pack("<8s4I8x32s", magic, version, 64, len(index), size, bytes.fromhex(digest))
+                source = {"size_bytes": size, "manifest_sha256": digest}
+                with patch.object(worker, "read_source", side_effect=[header, index]) as read:
+                    result = worker.host_range({}, source, "")
+                self.assertEqual(result, (64 + len(index) + 7, 4, host_digest))
+                self.assertEqual(read.call_args_list, [call({}, 0, 64), call({}, 64, len(index))])
+
+    def test_match_range_rejects_unknown_version_and_mismatched_magic(self):
+        for magic, version in ((b"H1MV0014", 14), (b"H1MV0009", 10), (b"H1MV0010", 9)):
+            with self.subTest(magic=magic, version=version):
+                header = struct.pack("<8s4I40x", magic, version, 64, 1, 65)
+                with patch.object(worker, "read_source", return_value=header) as read:
+                    with self.assertRaisesRegex(ValueError, "match header"):
+                        worker.host_range({}, {"size_bytes": 65}, "")
+                read.assert_called_once_with({}, 0, 64)
+
     def test_handler_uses_one_idle_command_and_honors_the_leased_format(self):
         context = Mock()
         context.get_remaining_time_in_millis.return_value = 350000
