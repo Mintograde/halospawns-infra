@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hidden-position reviews</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}body{font:16px/1.48 Inter,system-ui,sans-serif;margin:2rem auto;max-width:92rem;padding:0 1rem;background:#fafbf9;color:#182b31}
+h1,h2,h3{line-height:1.14;margin:.6rem 0}p{max-width:90ch;margin:.7rem 0}a,button.link{color:#00636b}
+nav,.filters{display:flex;gap:.6rem 1.4rem;align-items:center;flex-wrap:wrap;margin:1rem 0}nav a[aria-current]{font-weight:bold;text-decoration-thickness:3px}
+button,input{font:inherit}input[type=search]{padding:.35rem;max-width:100%}button.link{background:none;border:0;text-decoration:underline;padding:.15rem;cursor:pointer}
+.scroll{max-width:100%;overflow-x:auto}table{border-collapse:collapse;font-size:.9rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:.42rem .55rem;border-bottom:1px solid #d2ddd7}th{background:#e5efe9}tr[aria-current]{background:#e2f2ef}
+article{background:#f0f5f2;border:1px solid #c5d5ce;border-radius:6px;padding:1rem;margin:1rem 0}.detail{display:grid;grid-template-columns:minmax(250px,440px) minmax(260px,1fr);gap:1.3rem;align-items:center}
+canvas{display:block;width:min(100%,420px);height:auto;aspect-ratio:1/1}.small{font-size:.9rem}output{font-variant-numeric:tabular-nums}
+@media(max-width:720px){body{margin:1rem auto}.detail{grid-template-columns:1fr}nav,.filters{gap:.55rem 1rem}}
+</style>
+<h1>Hidden-position reviews</h1>
+<p id="overview"></p>
+<nav aria-label="Review views"><a href="#plays">Individual plays</a><a href="#players">Player rankings</a><a href="#method">Method and controls</a></nav>
+<p class="filters" id="filters"><label>Find a player or map <input type="search" id="search"></label>
+<label id="comparable-label"><input type="checkbox" id="comparable"> Matched controls only</label>
+<label id="cue-label"><input type="checkbox" id="cue-free"> Zero recorded target releases and hits on observer</label><output id="count"></output></p>
+<section id="plays"><h2>Individual plays</h2>
+<p>A settled turn landed within 3° of the same hidden enemy across four samples. Their current position beat both an earlier position and a straight-line prediction by at least 5° at each sample.</p>
+<article id="selected" hidden><h3 id="play-title"></h3><div class="detail"><div><canvas id="chart" width="640" height="640" aria-label="Angular positions relative to the reticle"></canvas>
+<label>Local replay preview <input type="range" id="frame" min="0" value="0" step="1"></label>
+<button type="button" id="animate">Play from lead-in</button> <button type="button" id="landing">Show landing</button>
+<p class="small"><output id="clock"></output></p></div>
+<div><p id="why"></p><p id="comparison"></p><p id="camera"></p><p id="cues"></p><p><a id="open-replay">Open paused replay</a></p>
+<p class="small">The preview shows host-simulated positions relative to the moving reticle. At landing, gray dots show the opponents in each comparison match, viewed from that match’s nearby observer. The axes show degrees.</p></div></div></article>
+<div class="scroll"><table><thead><tr><th>Play</th><th>Player</th><th>Opponent</th><th>Map</th><th>Time</th><th>Worst error</th><th>Prediction advantage</th><th>Reference games</th><th>Camera error</th><th>Replay</th></tr></thead><tbody></tbody></table></div>
+<p><a href="plays.csv">Download all plays</a></p></section>
+<section id="players" hidden><h2>Player rankings</h2><p id="player-summary"></p>
+<p>Excess is the player’s preference for true hidden positions above comparable peers per 100 looks, with 30 neutral looks for small samples. The teammate swap test asks whether a player’s advantage recurs across games. Holm adjusts for the number of profiles tested. The example links show their strongest positive graded looks in two separate games. These can include near misses.</p>
+<div class="scroll"><table><thead><tr><th>Rank</th><th>Player</th><th>Games with controls</th><th>Compared looks</th><th>Excess / 100</th><th>Exact plays</th><th>Example</th><th>Second game</th><th>Drop best game</th><th>Peer expected exact</th><th>Swap p</th><th>Holm p</th><th>First half</th><th>Second half</th></tr></thead><tbody></tbody></table></div>
+<p><a href="players.csv">Download all profiles and sensitivity checks</a> · <a href="player-games.csv">Download individual player-games</a></p></section>
+<section id="method" hidden><h2>Method and controls</h2><p id="baseline"></p>
+<p>The observer turns at least 15° over 0.6 seconds and settles within 3° for 0.3 seconds. Both enemies must stay behind opaque map geometry from every living teammate throughout the turn and for the preceding three seconds. Enemy radar must be off. Deaths, unclear geometry and broken sample continuity end the test window.</p>
+<p>The study uses the midpoint of the head and upper spine. One alternative holds each opponent’s position from 1.5 seconds before the landing. The other extends their preceding half-second velocity. The 10° player measure gives progressively more credit as aim approaches a true position and subtracts credit for pointing at either prediction. The exports also give results with 5° and 15° windows.</p>
+<p>Reference moments come from different matches, excluding the evaluated observer, on the same map bytes, engine and tick rate with the same teammate life status. Other observers must be within two horizontal world units and 0.6 vertical units, with similar movement, starting aim and finishing aim. Each match contributes at most one alternative world and one comparable turn. A supported look needs twelve alternative worlds and three other games with comparable turns.</p>
+<p>Plays with matched controls and corroborating original-camera angles appear first. Within those groups, rarer alignments precede smaller angular errors. Each candidate compares both enemies in the observed world and in every alternative world. Sound, voice, prior knowledge of an opponent and learned map timings can all inform a turn. The film has no listener-specific audio recording.</p>
+<p>Player profiles use recorded names when an account link is unavailable. Swaps exchange entire teammate performances within the same match. Inclusion requires five games with some matched team exposure and sixty combined team looks. The player and both match halves share peer baselines. The sample has no labeled cheating outcomes.</p>
+<p><a href="summary.json">Download validation totals</a></p></section>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+const {summary:s,players,plays}=JSON.parse(document.querySelector('#data').textContent);
+const el=id=>document.getElementById(id), n=x=>x.toLocaleString('en-US'), d=(x,k=2)=>x==null?'—':x.toFixed(k);
+const stamp=t=>Math.floor(t/60)+':'+(t%60).toFixed(1).padStart(4,'0');
+const plural=(n,w)=>n+' '+w+(n===1?'':'s');
+el('overview').textContent=n(s.games)+' verified games · '+n(s.blind_turns)+' blind turns · '+n(s.supported_looks)+' turns with matched comparisons.';
+el('player-summary').textContent=n(s.tested_profiles)+' profiles qualified. '+s.adjusted_below_005+' passed the 0.05 family-wide threshold.';
+el('baseline').textContent='The matched turns produced '+s.supported_exact_plays+' exact plays. The same aim applied to other hidden enemy positions produced an expected '+d(s.ghost_expected_exact,1)+'. Comparable players’ own turns implied '+d(s.peer_expected_exact,1)+'.';
+function addLink(text,url){const a=document.createElement('a');a.textContent=text;a.href=url;return a}
+function addCell(row,value){const cell=row.insertCell();if(value instanceof Node)cell.append(value);else cell.textContent=value;return cell}
+let selected,activePlay,timer;
+function draw(points,span=25){
+ const c=el('chart'),ctx=c.getContext('2d'),w=c.width,lo=39,hi=w-32,mid=(lo+hi)/2,scale=(hi-lo)/(2*span);
+ ctx.clearRect(0,0,w,w);ctx.fillStyle='#fff';ctx.fillRect(lo,lo,hi-lo,hi-lo);
+ ctx.font='18px system-ui';ctx.textAlign='center';ctx.lineWidth=1;
+ const grid=span===25?10:20;for(let a=grid*Math.ceil(-span/grid);a<=span;a+=grid){const x=mid+a*scale,y=mid-a*scale;ctx.strokeStyle='#d9e3de';ctx.beginPath();ctx.moveTo(x,lo);ctx.lineTo(x,hi);ctx.moveTo(lo,y);ctx.lineTo(hi,y);ctx.stroke();
+   ctx.fillStyle='#425454';ctx.fillText(a+'°',x,hi+23);if(a)ctx.fillText(a+'°',lo-12,y+5)}
+ function mark(p,r,col,label,square=false){if(!p||Math.abs(p[0])>span||Math.abs(p[1])>span)return;
+   const x=mid+p[0]*scale,y=mid-p[1]*scale;ctx.fillStyle=col;ctx.beginPath();
+   if(square)ctx.rect(x-r,y-r,2*r,2*r);else ctx.arc(x,y,r,0,2*Math.PI);ctx.fill();
+   if(label){ctx.textAlign=x>mid?'right':'left';ctx.fillText(label,x+(x>mid?-9:9),Math.max(lo+16,y-8));ctx.textAlign='center'}}
+ for(const p of points.alternatives)mark(p,3.2,'#809995','');
+ ctx.strokeStyle='#8ca69d';ctx.beginPath();ctx.arc(mid,mid,3*scale,0,Math.PI*2);ctx.stroke();
+ ctx.strokeStyle='#38474b';ctx.beginPath();ctx.moveTo(mid-11,mid);ctx.lineTo(mid+11,mid);ctx.moveTo(mid,mid-11);ctx.lineTo(mid,mid+11);ctx.stroke();
+ mark(points.other,5,'#6d4c89','Other enemy');mark(points.old,5,'#ae6636','Earlier',true);
+ mark(points.forecast,5,'#876500','Forecast',true);mark(points.target,6,'#00685f','Actual');
+}
+function stop(){clearInterval(timer);timer=null;el('animate').textContent='Play from lead-in'}
+function showFrame(){
+ const i=Number(el('frame').value), trace=activePlay.preview, offset=trace.first+i, frame=trace.frames[i];
+ if(offset===0)draw(activePlay.diagram);else draw({alternatives:[],target:frame[0],other:frame[1]},60);
+ const time=activePlay.start_s+offset/10;
+ el('clock').textContent=stamp(time)+' · '+(offset===0?'landing':Math.abs(offset/10).toFixed(1)+' s '+(offset<0?'before':'after')+' landing')+
+   ' · target '+(frame[0]?frame[0][2]:'unavailable');
+}
+el('frame').addEventListener('input',()=>{stop();showFrame()});
+el('landing').onclick=()=>{stop();el('frame').value=-activePlay.preview.first;showFrame()};
+el('animate').onclick=()=>{if(timer){stop();return}el('frame').value=0;showFrame();el('animate').textContent='Pause preview';
+ timer=setInterval(()=>{if(+el('frame').value>=+el('frame').max){stop();return}el('frame').stepUp();showFrame()},100)};
+function inspect(p){
+ stop();selected=p.rank;activePlay=p;el('selected').hidden=false;el('play-title').textContent=p.player+' aiming at '+p.opponent+' · '+p.map+' · '+stamp(p.start_s);
+ el('why').textContent='A '+d(p.turn_deg,1)+'° turn landed within '+d(p.worst_error_deg)+'° of the enemy for all four samples. The earlier position was '+d(p.old_at_landing_deg,1)+'° off at landing and the straight-line forecast was '+d(p.forecast_at_landing_deg,1)+'° off. Both opponents had been under team-wide cover for '+d(p.cover_before_landing_s,1)+' seconds.';
+ el('comparison').textContent=p.comparable?plural(p.alternatives_as_close,'alternative world')+' out of '+p.reference_games+' aligned as precisely and beat both predictions. '+plural(p.peer_look_games,'other match')+' supplied comparable turns.':'This play has '+plural(p.reference_games,'alternative world')+' and comparable turns in '+plural(p.peer_look_games,'other game')+'. Its reference coverage falls below the ranking threshold.';
+ el('camera').textContent=p.camera_status==='covered'?'Original camera median error to the drawn body center was '+d(p.camera_median_center_deg)+'° across '+p.camera_bins+' time bins.':'The camera check returned “'+p.camera_status+'”.';
+ const cues=(value)=>value==null?'unknown':String(value);
+ el('cues').textContent='In the preceding three seconds the target’s weapon or grenade release count was '+cues(p.target_release_ticks_3s)+'. The observer’s hit count attributable to that target was '+cues(p.observer_hit_by_target_ticks_3s)+'. Counts use distinct ticks in the available records.'+
+   (p.first_open_observer_ray_next_3s!=null?' A body sight line opened '+d(p.first_open_observer_ray_next_3s,1)+' s after landing.':'');
+ el('open-replay').href=p.viewer;el('frame').max=p.preview.frames.length-1;el('frame').value=-p.preview.first;showFrame();
+ for(const row of el('plays').querySelector('tbody').rows)row.toggleAttribute('aria-current',Number(row.dataset.rank)===p.rank);
+}
+function render(){
+ stop();
+ const view=['players','method'].includes(location.hash.slice(1))?location.hash.slice(1):'plays';
+ for(const id of ['players','plays','method'])el(id).hidden=id!==view;
+ for(const a of document.querySelectorAll('nav a')){if(a.hash==='#'+view)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}
+ el('filters').hidden=view==='method';el('comparable-label').hidden=el('cue-label').hidden=view!=='plays';
+ if(view==='method')return;
+ const query=el('search').value.trim().toLowerCase(), body=el(view).querySelector('tbody');body.replaceChildren();
+ const matches=(view==='plays'?plays:players.filter(p=>p.rank!=null)).filter(p=>[p.player,p.opponent,p.map].some(v=>v&&v.toLowerCase().includes(query))&&
+   (view!=='plays'||!el('comparable').checked||p.comparable) &&
+   (view!=='plays'||!el('cue-free').checked||(p.target_release_ticks_3s===0&&p.observer_hit_by_target_ticks_3s===0)));
+ for(const p of matches){
+   const row=body.insertRow();if(view==='plays'){
+     row.dataset.rank=p.rank;const b=document.createElement('button');b.type='button';b.className='link';b.textContent='Inspect '+p.rank;
+     b.onclick=()=>{inspect(p);el('selected').scrollIntoView({block:'nearest'})};
+     [b,p.player,p.opponent,p.map,stamp(p.start_s),d(p.worst_error_deg)+'°',d(p.min_advantage_deg)+'°',p.reference_games,
+       p.camera_status==='covered'?d(p.camera_median_center_deg)+'°':'—',addLink('Replay',p.viewer)].forEach(v=>addCell(row,v));
+   }else [p.rank,p.player,p.games_with_controls,p.supported_looks,d(p.excess_per_100),p.exact_plays,
+           p.best_viewer?addLink(p.best_map+' '+stamp(p.best_time_s),p.best_viewer):'—',
+           p.second_viewer?addLink(p.second_map+' '+stamp(p.second_time_s),p.second_viewer):'—',
+           d(p.drop_best_game_excess),d(p.expected_exact),
+           d(p.swap_p,4),d(p.holm_p,4),d(p.first_half),d(p.second_half)].forEach(v=>addCell(row,v));
+ }
+ el('count').textContent=plural(matches.length,'row');
+ if(view==='plays'){const p=matches.find(p=>p.rank===selected)||matches[0];if(p)inspect(p);else el('selected').hidden=true}
+}
+el('search').addEventListener('input',render);el('comparable').addEventListener('change',render);el('cue-free').addEventListener('change',render);window.addEventListener('hashchange',render);render();
+</script></html>
