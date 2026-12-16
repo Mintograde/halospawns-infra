@@ -1,5 +1,25 @@
 # PB2 idle game audits
 
+## Mid-game player links
+
+The scheduled `joins` task checks Beta 6–9 network games where the initial
+roster includes bots and the scoreboard has additional participants. It reads
+the header and FNET section of the selected host film by exact S3 version.
+A human joining a running match turns on the remote-owner bit for their seat
+on the JOIN tick. A hosted refill bot can produce the same JOIN record without
+that bit. Match each new handle to the exporter's next participant in physical
+seat order and check the name, including when a previous occupant quit.
+See `engines/beta3/roster.h` under `lambda/h1_film` and the pinned engine's
+`blampc_net_engine.c`, `blampc_net_universal_damage.c` and `blampc_film.c`.
+
+Deploy the API migration `20261215020000_h1film_join_profiles.sql` and private
+`halospawns.h1FilmJoins.v1` handler before publishing this worker. The regular
+schedule drains the queue. Invoke with `{"task":"joins"}` for a separate pass.
+Old workers skip join jobs. Revert the worker first and retain saved evidence
+on rollback. Run `node --test lambda/pb2_idle_worker/tests/*.test.mjs`.
+
+## Idle and end-of-game checks
+
 The dev schedule checks newly selected PB2 recordings every two minutes.
 The auditor range-reads the original film's host action stream inside the
 statistics window. A slot needs more than a minute of uninterrupted quiet

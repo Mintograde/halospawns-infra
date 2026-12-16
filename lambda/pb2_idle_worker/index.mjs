@@ -6,6 +6,7 @@ import {audit} from './lambda/pb2_idle_worker/audit.mjs';
 import {inputProfiles} from './lambda/pb2_idle_worker/profiles.mjs';
 import {auditSniper} from './lambda/pb2_idle_worker/sniper-accuracy.mjs';
 import {auditMatchEnd} from './lambda/pb2_idle_worker/match-end.mjs';
+import {auditJoins} from './lambda/pb2_idle_worker/joins.mjs';
 
 const s3 = new S3Client(), service = new LambdaClient();
 async function control(schema, operation, fields = {}) {
@@ -58,17 +59,27 @@ export async function handler(event,context) {
   const checkEnds = deadline => run(context,'halospawns.h1FilmMatchEnd.v1',
     job => auditMatchEnd(job,reader(job.film)),deadline,4);
   if (event?.task === 'match-ends') return checkEnds(60000);
+  const checkJoins = deadline => run(context,'halospawns.h1FilmJoins.v1',
+    job => auditJoins(job,reader(job.film)),deadline,4);
+  if (event?.task === 'joins') return checkJoins(60000);
   const checkSniper = deadline => run(context,'halospawns.h1SniperAccuracy.v1',
     job => auditSniper(job,reader(job.film),reader(job.map)),deadline,4);
   if (event?.task === 'sniper-accuracy') return checkSniper(60000);
   let sniper = {checked:0,failures:0};
   let ends = {checked:0,failures:0};
+  let joins = {checked:0,failures:0};
   if (event?.task !== 'inputs') {
     try {
       ends = await checkEnds(270000);
     } catch (error) {
       console.error('Match end audit control failed',error.name,error.message);
       ends.failures++;
+    }
+    try {
+      joins = await checkJoins(255000);
+    } catch (error) {
+      console.error('Join audit control failed',error.name,error.message);
+      joins.failures++;
     }
     try {
       sniper = await checkSniper(235000);
@@ -82,5 +93,5 @@ export async function handler(event,context) {
       job => audit(job,reader(job.film),reader(job.viewer),decodeReplayDeltaChunk),90000,4);
   const inputs = await run(context,'halospawns.pb2PlayerInputs.v2',
     job => inputProfiles(job,reader(job.film)),60000,4);
-  return {...idle,inputs,ends,sniper};
+  return {...idle,inputs,ends,joins,sniper};
 }
