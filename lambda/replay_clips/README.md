@@ -78,7 +78,7 @@ It rebuilds each player's kill sequences in callback order, including death
 resets and the engine's four-second multikill clock. A sequence must agree with
 the recorded award totals across all compatible clock phases. The highest tier
 produces one clip. A double qualifies when one of its kills has verified
-shot-time no-scope or double-melee evidence. Each clip records the triggering
+no-scope, double-melee or cookout evidence. Each clip records the triggering
 event indices and source ticks and includes up to three seconds before the first
 kill and four seconds after the last.
 
@@ -92,6 +92,33 @@ The worker refreshes older clips when a client view becomes available or an
 automatic highlight needs its shorter lead-in. It publishes the replacement
 at the existing share link after verification. Player-selected boundaries are
 stored with each manual clip.
+
+### Cookouts
+
+A cookout is a credited sniper rifle headshot against an enemy at exactly
+`camo_amount = 1`. The native death and sniper ledgers must agree on the
+event. The host's completed kill tick already reflects damage, which clears
+camouflage. For a kill at source tick `t`, read the victim's strength at
+`t - 1` and check the same player slot and salted unit reference at `t`.
+Use the host even when the published clip plays from a client perspective.
+Fractional strength, absent data and ambiguous identities do not qualify.
+
+A cookout outside a verified award sequence produces a single highlight.
+Within a sequence it adds `cookout` to the highest award's clip. The kill
+record identifies the exact cookout. The clip retains all applicable tags,
+including `noscope` when either the cookout or another kill was a no-scope.
+Retagging a published clip from the same generation preserves its share link,
+media and thumbnail. The gallery filter is `/clips?tag=cookout`.
+
+After ordinary discovery the scheduled worker claims up to 16 eligible scans
+and reads the host chunks covering the candidates. Claims pin the selected
+viewer and statistics generation. The API rechecks the lease, source and
+event order on completion. Failed reads become available after six minutes.
+To run just this pass for one replay, invoke the worker with
+`{"cookouts_only":true,"replay_id":"<replay UUID>"}`.
+Dev worker 11 requires API 427 or later and migration
+`20261217010000_clip_cookouts.sql`. To pause detection, restore worker 10
+and keep the schema and compatible readers for existing clips.
 
 ## Card thumbnails
 

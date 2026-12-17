@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {zstdCompressSync, zstdDecompressSync} from 'node:zlib';
 import * as codec from '../../../halospawns-svelte/packages/viewer/src/lib/core/session/replayDeltaCodec.js';
-import {cutClip, sha} from './cut.mjs';
+import {cutClip, readHeadshotCamo, sha} from './cut.mjs';
 import {packRuns, slicePoseRuns} from './pose.mjs';
 import {clientInterval} from './perspective.mjs';
 import {clipKillFeed} from './feed.mjs';
@@ -36,7 +36,7 @@ test('trimming a pose run restarts both predictors and preserves a literal fallb
 });
 
 function fixture(count, players = {}, marker = 0, revision = 2) {
-  const ticks = Array.from({length:count}, (_,i) => ({game_time:i, game_type:2, game_engine_has_teams:false,
+  const ticks = Array.from({length:count}, (_,i) => ({current_tick:i,game_time:i, game_type:2, game_engine_has_teams:false,
     players:Object.keys(players).length ? Object.entries(players).map(([slot, player]) =>
       ({...player,player_index:Number(slot),score:i + marker,x:i + marker})) : [{name:'Test',x:i + marker}]}));
   let offset = 0;
@@ -59,6 +59,39 @@ function fixture(count, players = {}, marker = 0, revision = 2) {
   header.writeUInt16LE(32,8); header.writeUInt16LE(1,10);
   [1,packed.length,raw.length,32+packed.length+offset].forEach((n,i)=>header.writeUInt32LE(n,12+4*i));
   return {body:Buffer.concat([header,packed,...parts]),ticks};
+}
+
+for (const rate of [30, 120]) {
+  test('cookouts use pre-hit host strength at the original '+rate+' Hz and verify the body', async () => {
+    const unit = 0xe1230042;
+    const player = {player_object_id:unit,object_ref:unit,player_object_data:{object_id:unit,camo_amount:1}};
+    const {body,ticks} = fixture(5000, {0:player,1:{...player,player_object_data:{object_id:unit,camo_amount:0.99999994}}});
+    const read = async (at,n) => body.subarray(at,at+n);
+    const job = {lease:'lease',rate,source:{size_bytes:body.length,tick_count:ticks.length,world_revision:2},
+      candidates:[0,1,2].map((victim_slot,i)=>({victim_slot,event_index:i+6,source_tick:2048}))};
+    const decoded = {...codec, decodeReplayDeltaChunk(data) {
+      const result = codec.decodeReplayDeltaChunk(data);
+      if (result.firstTick === 2048) result.ticks[0].players[0].player_object_data = {camo_amount:0};
+      return result;
+    }};
+    assert.deepEqual(await readHeadshotCamo(job,read,decoded), {
+      lease:'lease',readings:[[6,1],[7,0.99999994],[8,null]]
+    });
+    const replaced = {...codec, decodeReplayDeltaChunk(data) {
+      const result = codec.decodeReplayDeltaChunk(data);
+      if (result.firstTick === 2048) result.ticks[0].players[0].player_object_id++;
+      return result;
+    }};
+    assert.equal((await readHeadshotCamo(job,read,replaced)).readings[0][1],null);
+    const wrongClock = {...codec, decodeReplayDeltaChunk(data) {
+      const result = codec.decodeReplayDeltaChunk(data);
+      if (result.firstTick === 2048) result.ticks[0].current_tick++;
+      return result;
+    }};
+    await assert.rejects(readHeadshotCamo(job,read,wrongClock), /Host clock differs/);
+    body[32 + body.readUInt32LE(16)] ^= 1;
+    await assert.rejects(readHeadshotCamo(job,read,codec));
+  });
 }
 
 test('exact independently decodable frames across both chunk boundaries', async () => {

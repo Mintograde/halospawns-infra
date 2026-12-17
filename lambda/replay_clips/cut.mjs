@@ -142,6 +142,39 @@ async function selectWorld(job, readSource, codec, readObject) {
   return selected ?? fallback;
 }
 
+function victimAt(tick, slot) {
+  const players = tick?.players?.filter(p => p.player_index === slot);
+  return players?.length === 1 ? players[0] : null;
+}
+
+// The lethal tick is the completed world, after the damage code has cleared
+// camo. Read the last living host sample on the original clock. The salted
+// unit reference must still identify this victim on the frame of the kill.
+export async function readHeadshotCamo(job, readSource, codec) {
+  const {source, rate, candidates} = job;
+  const {hostWorld} = await selectWorld({source, rate}, readSource, codec);
+  const read = hostTickReader(hostWorld, codec.decodeReplayDeltaChunk);
+  const readings = [];
+  let previous = -1;
+  for (const {event_index, source_tick: tick, victim_slot: slot} of candidates) {
+    assert.ok(Number.isSafeInteger(tick) && tick >= previous && tick > 0 && tick < source.tick_count);
+    previous = tick;
+    const last = await read(tick - 1);
+    const hit = await read(tick);
+    assert.ok(last?.current_tick === tick - 1 && hit?.current_tick === tick, 'Host clock differs');
+    const before = victimAt(last, slot);
+    const after = victimAt(hit, slot);
+    const unit = before?.player_object_id;
+    const strength = before?.player_object_data?.camo_amount;
+    const sameBody = Number.isInteger(unit) && unit >= 0 && unit < 0xffffffff
+      && before.object_ref === unit && before.player_object_data?.object_id === unit
+      && after?.player_object_id === unit;
+    readings.push([event_index, sameBody && Number.isFinite(strength) && strength >= 0 && strength <= 1
+      ? strength : null]);
+  }
+  return {lease:job.lease, readings};
+}
+
 export async function cutClip(job, readSource, codec, readObject) {
   const {rate} = job;
   assert.ok(Number.isInteger(job.start) && Number.isInteger(job.end) && job.start >= 0
