@@ -3,6 +3,7 @@ import {S3Client, GetObjectCommand, PutObjectCommand, HeadObjectCommand} from '@
 import {LambdaClient, InvokeCommand} from '@aws-sdk/client-lambda';
 import * as codec from './replayDeltaCodec.mjs';
 import {cutClip, readHeadshotCamo, sha} from './lambda/replay_clips/cut.mjs';
+import {readCollateralPulls} from './lambda/replay_clips/collateral.mjs';
 
 const s3 = new S3Client(), api = new LambdaClient();
 const bucket = process.env.UPLOADS_BUCKET;
@@ -112,28 +113,30 @@ async function buildThumbnails(id, context) {
   return {ready,failures};
 }
 
-async function scanCookouts(context, replay_id) {
-  const {scanned, jobs} = await control('claim_cookouts', {limit:16, replay_id});
+async function scanHighlights(context, replay_id, kind) {
+  const read = kind === 'collaterals' ? readCollateralPulls : readHeadshotCamo;
+  const {scanned, jobs} = await control('claim_' + kind, {limit:16, replay_id});
   const results = [];
   let failures = 0;
   for (const job of jobs) {
     if (context.getRemainingTimeInMillis() < 90000) break;
     try {
-      results.push(await readHeadshotCamo(job, await objectReader(job.source), codec));
+      results.push(await read(job, await objectReader(job.source), codec));
     } catch (error) {
       // A failed read leaves the scan pending for retry after its lease expires.
-      console.error('Cookout scan failed',job.source.sha256,error.name,error.message);
+      console.error(kind, 'scan failed',job.source.sha256,error.name,error.message);
       failures++;
     }
   }
-  const completed = results.length ? await control('complete_cookouts',{results})
-    : {accepted:0, cookouts:0, created:0};
+  const completed = results.length ? await control('complete_' + kind,{results})
+    : {accepted:0, [kind]:0, created:0};
   return {scanned, failures, ...completed};
 }
 
 export async function handler(event, context) {
   const id = event.id;
-  if (event.cookouts_only) return scanCookouts(context, event.replay_id);
+  if (event.cookouts_only) return scanHighlights(context, event.replay_id, 'cookouts');
+  if (event.collaterals_only) return scanHighlights(context, event.replay_id, 'collaterals');
   if (event.thumbnails_only) {
     if (!id && event.backfill === true) {
       // These jobs only wait on the screenshot Lambda. Independent leases let
@@ -149,12 +152,15 @@ export async function handler(event, context) {
   }
   if (!id && !event.build_only) {
     await control('discover',{limit:16});
-    try {
-      const scan = await scanCookouts(context);
-      if (scan.scanned) console.info('Cookout scan', scan);
-    } catch (error) {
-      // Keep existing extraction and player saves available during scan retries.
-      console.error('Cookout discovery failed',error.name,error.message);
+    for (const kind of ['cookouts', 'collaterals']) {
+      if (context.getRemainingTimeInMillis() < 90000) break;
+      try {
+        const scan = await scanHighlights(context, undefined, kind);
+        if (scan.scanned) console.info(kind, scan);
+      } catch (error) {
+        // Keep existing extraction and player saves available during scan retries.
+        console.error(kind, 'discovery failed',error.name,error.message);
+      }
     }
   }
   let ready = 0, failures = 0;

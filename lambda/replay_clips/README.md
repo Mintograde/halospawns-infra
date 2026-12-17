@@ -78,7 +78,8 @@ It rebuilds each player's kill sequences in callback order, including death
 resets and the engine's four-second multikill clock. A sequence must agree with
 the recorded award totals across all compatible clock phases. The highest tier
 produces one clip. A double qualifies when one of its kills has verified
-no-scope, double-melee or cookout evidence. Each clip records the triggering
+no-scope, double-melee or cookout evidence, or when both kills form a
+collateral. Each clip records the triggering
 event indices and source ticks and includes up to three seconds before the first
 kill and four seconds after the last.
 
@@ -120,6 +121,32 @@ Dev worker 11 requires API 427 or later and migration
 `20261217010000_clip_cookouts.sql`. To pause detection, restore worker 10
 and keep the schema and compatible readers for existing clips.
 
+### Collaterals
+
+A collateral requires at least two different enemy kills from one sniper
+round. The API shortlists credited sniper kills with verified `client_pull`
+evidence by the same player within the multikill window. The worker uses
+the selected, versioned match replay to recover the original pull index.
+It checks host lethal damage and credit, accepted verdicts, the shooter's
+recorded reports and the primary projectile. Reports must link to the same
+pull in the same account. Kills can have different host ticks. Two kills on
+one tick from different shots never qualify.
+
+Missing, ambiguous or capped evidence leaves the play untagged. In particular,
+host predictions, zoom alone and impact-only films cannot prove a shared
+pull. The scan retains the shooter, pull and kill indices. The highest
+verified award includes the `collateral` tag and each affected kill has
+`collateral: true`. This preserves other qualifying tags and existing links.
+The gallery filter is `/clips?tag=collateral`.
+
+The scheduled pass follows the cookout scan and uses a separate six-minute
+lease. To process one replay after ordinary discovery and cookout scanning,
+invoke the worker with `{"collaterals_only":true,"replay_id":"<replay UUID>"}`.
+Apply `20261217030000_clip_collaterals.sql` and deploy the API with
+`claim_collaterals` and `complete_collaterals` before publishing the worker.
+To pause the new pass, restore dev worker 11 while keeping the migration
+and compatible readers.
+
 ## Card thumbnails
 
 Once a clip is published, the screenshot renderer opens its version-pinned
@@ -155,7 +182,7 @@ Terraform owns the dev worker, schedule and permissions in the `app-api`
 component. After the API migration and compatible API release, publish worker
 code with `python scripts/publish-replay-clips.py`. Packaging takes the delta
 codec from the sibling `halospawns-svelte` checkout. Run the extractor
-regressions with `node --test lambda/replay_clips/cut.test.mjs`.
+regressions with `node --test lambda/replay_clips/*.test.mjs`.
 
 The package also bundles the H1 match reader and its compact-storage modules.
 When a film release introduces a new match format, publish the updated clips
