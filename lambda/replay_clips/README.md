@@ -163,10 +163,40 @@ while the clip remains playable. It regenerates a thumbnail when the clip or
 its selected map changes. The screenshot worker reads only compact clip versions
 and processed map models.
 
-For a historical backfill, invoke the clips worker with
-`{"thumbnails_only":true,"backfill":true}` to process up to three screenshots
-concurrently per invocation. The regular minute schedule also fills missing
-thumbnails.
+Thumbnails include an explicit render revision. Revision 2 uses the revised
+Spartan materials, active camouflage and camera projection. Legacy images
+count as revision 1. For a deliberate refresh, deploy the viewer renderer
+with the new `CLIP_RENDER_REVISION` before raising the API's
+`THUMBNAIL_RENDER_REVISION` to match. Deploy the API before enabling the
+bulk worker. There is no table migration. The normal minute schedule and
+player saves continue to prioritize missing images and changed inputs.
+
+From the infra checkout, run `python scripts/refresh-clip-thumbnails.py` to
+check dev coverage. Add `--apply --concurrency 32` to process stale images
+and measure elapsed time. Rerun the same command to resume. The report
+covers published clips, including shareable clips hidden from the gallery.
+It distinguishes current images, available jobs, active leases, deferred
+retries and clips missing a GLB. Check the API and worker logs if the
+operator reports stalled progress. The status request uses
+`{"thumbnails_only":true,"status":true}`. An individual backfill invocation
+uses `{"thumbnails_only":true,"backfill":true,"concurrency":32}` and defaults
+to three concurrent groups when concurrency is omitted.
+
+One worker reserves up to eight groups per transaction, with up to four
+clips per map. The API limits concurrent bulk groups to 32 across workers.
+Each group uses one downloaded, hash-checked GLB, browser and loaded scene.
+The renderer checks each compact file's version and digest, resets the
+camera and actors and verifies the resulting frame and player. Each card
+publishes independently. A failed group retries as separate captures.
+Six-minute leases expire if a worker stops. The previous URL remains live
+until the API verifies a replacement against the lease, render revision,
+source, slot and current map. Changed WebPs receive new content-addressed
+URLs. Existing object versions remain intact.
+
+To pause a refresh, stop the operator and allow in-flight groups to finish.
+Keep the compatible renderer and API for normal saves. Do not downgrade
+the renderer below the API's required revision while publication is active.
+The original single-capture request remains supported for older clients.
 
 ## Operation
 

@@ -4,6 +4,7 @@ import {LambdaClient, InvokeCommand} from '@aws-sdk/client-lambda';
 import * as codec from './replayDeltaCodec.mjs';
 import {cutClip, readHeadshotCamo, sha} from './lambda/replay_clips/cut.mjs';
 import {readCollateralPulls} from './lambda/replay_clips/collateral.mjs';
+import {backfillThumbnails} from './lambda/replay_clips/thumbnails.mjs';
 
 const s3 = new S3Client(), api = new LambdaClient();
 const bucket = process.env.UPLOADS_BUCKET;
@@ -74,12 +75,17 @@ async function storeImmutable(body, folder, extension, contentType) {
   return {sha256:hash,size_bytes:body.length,version_id:version};
 }
 
-async function renderThumbnail(job) {
+async function capture(request) {
   const response = await api.send(new InvokeCommand({FunctionName:process.env.THUMBNAIL_RENDERER,
-    Payload:Buffer.from(JSON.stringify({...job,schema:'halospawns.clipThumbnail.v1'}))}));
+    Payload:Buffer.from(JSON.stringify(request))}), {abortSignal:AbortSignal.timeout(115000)});
   const result = JSON.parse(Buffer.from(response.Payload));
   if (response.FunctionError) throw new Error('Clip renderer: '+result.errorMessage);
+  return result;
+}
+
+async function storeThumbnail(job, result) {
   const {image,player_name,...proof} = result;
+  assert.equal(proof.render_revision,job.render_revision);
   assert.equal(player_name,job.player_name);
   assert.equal(proof.player_slot,job.player_slot);
   assert.equal(proof.source_sha256,job.asset.sha256);
@@ -100,7 +106,7 @@ async function buildThumbnails(id, context) {
     if (!job) break;
     const claim = {id:job.id,lease:job.lease};
     try {
-      const product = await renderThumbnail(job);
+      const product = await storeThumbnail(job, await capture({...job,schema:'halospawns.clipThumbnail.v1'}));
       const result = await control('complete_thumbnail',{...claim,product});
       if (result.accepted) ready++;
     } catch (error) {
@@ -138,15 +144,11 @@ export async function handler(event, context) {
   if (event.cookouts_only) return scanHighlights(context, event.replay_id, 'cookouts');
   if (event.collaterals_only) return scanHighlights(context, event.replay_id, 'collaterals');
   if (event.thumbnails_only) {
+    if (event.status === true) return control('thumbnail_progress');
     if (!id && event.backfill === true) {
-      // These jobs only wait on the screenshot Lambda. Independent leases let
-      // a bounded backfill share the normal writer and leave extraction capacity.
-      const batches = await Promise.allSettled(Array.from({length: 3}, () => buildThumbnails(null, context)));
-      const failed = batches.find(batch => batch.status === 'rejected');
-      if (failed) throw failed.reason;
-      return batches.reduce((total, {value}) => ({
-        ready: total.ready + value.ready, failures: total.failures + value.failures
-      }), {ready: 0, failures: 0});
+      return backfillThumbnails({concurrency:event.concurrency,
+        remaining:() => context.getRemainingTimeInMillis(), control, store:storeThumbnail,
+        render:jobs => capture({schema:'halospawns.clipThumbnailBatch.v1', jobs})});
     }
     return buildThumbnails(id, context);
   }
