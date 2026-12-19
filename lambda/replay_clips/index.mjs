@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {S3Client, GetObjectCommand, PutObjectCommand, HeadObjectCommand} from '@aws-sdk/client-s3';
 import {LambdaClient, InvokeCommand} from '@aws-sdk/client-lambda';
 import * as codec from './replayDeltaCodec.mjs';
+import * as combat from './combatEvents.mjs';
 import {cutClip, readHeadshotCamo, sha} from './lambda/replay_clips/cut.mjs';
 import {readCollateralPulls} from './lambda/replay_clips/collateral.mjs';
 import {backfillThumbnails} from './lambda/replay_clips/thumbnails.mjs';
@@ -49,7 +50,7 @@ async function objectReader(ref) {
 
 async function extract(job) {
   const read = await objectReader(job.source);
-  const {body,...proof} = await cutClip(job,read,codec,objectReader);
+  const {body,...proof} = await cutClip(job,read,codec,objectReader,combat);
   if (!body) return proof;
   const stored = await storeImmutable(body, 'v1', '.hsrv', 'application/vnd.halospawns.replay-delta');
   return {...proof,...stored};

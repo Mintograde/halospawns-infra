@@ -20,6 +20,18 @@ and its index, then range-reads the overlapping chunks of the selected world. Fo
 standalone artifacts without a stored version, the worker pins the current
 object version and verifies its recorded digest.
 
+New cuts can include up to 64 blast marks in `replay.game_meta.blast_marks_v1`.
+For the selected world, the cutter verifies up to 180 seconds of earlier chunks
+plus two frames of projectile motion. It decodes only their base streams and
+leaves earlier poses compressed. Each mark contains a nonpositive frame offset
+from the start of the cut, a kind (`frag`, `plasma` or `rocket`), the last
+position and the preceding position, both in viewer XYZ coordinates. There
+are no earlier player records or object IDs in this field. The marked interval,
+its poses, clock and events are unchanged. HUD-only updates and thumbnail
+renders reuse existing bytes. Earlier clips need a new cut for pre-existing
+marks to appear. The shared event reader ships as `combatEvents.mjs` with
+the worker in `scripts/publish-replay-clips.py`.
+
 For embedded views and separately attached Beta 5 recordings, match the
 client's recorder in its own roster to the featured player on the host. Map
 the marked host interval through the recorded clock samples, including the last

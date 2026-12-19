@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {zstdCompressSync, zstdDecompressSync} from 'node:zlib';
 import * as codec from '../../../halospawns-svelte/packages/viewer/src/lib/core/session/replayDeltaCodec.js';
+import * as combat from '../../../halospawns-svelte/packages/viewer/src/lib/core/session/combatEvents.js';
 import {cutClip, readHeadshotCamo, sha} from './cut.mjs';
 import {packRuns, slicePoseRuns} from './pose.mjs';
 import {clientInterval} from './perspective.mjs';
@@ -119,6 +120,33 @@ test('exact independently decodable frames across both chunk boundaries', async 
   await assert.rejects(cutClip(job,async (at,n)=>corrupt.subarray(at,at+n),codec));
 });
 
+test('only carry environmental marks across the cut, including a blast at a chunk boundary', async () => {
+  const {body,ticks}=fixture(4300);
+  const job={id:'clip',source:{size_bytes:body.length,tick_count:ticks.length,world_revision:2},
+    start:2049,end:2055,source_start:2049,source_end:2055,rate:120};
+  const read=(at,n)=>body.subarray(at,at+n);
+  const previous={...codec,decodeReplayDeltaChunk(bytes){
+    const result=codec.decodeReplayDeltaChunk(bytes);
+    for(const tick of result.ticks) if([2046,2047].includes(tick.current_tick)){
+      tick.objects=[{object_id:99,object_type:5,tag_name:'weapons\\rocket launcher\\rocket',
+        x:tick.current_tick-2040,y:1,z:2,parent_ref:-1}];
+      tick.players[0].name='Before the cut';
+    }
+    return result;
+  }};
+  const {body:clip}=await cutClip(job,read,previous,undefined,combat);
+  const boundary=32+clip.readUInt32LE(16);
+  const index=JSON.parse(zstdDecompressSync(clip.subarray(32,boundary)));
+  assert.deepEqual(index.replay.game_meta.blast_marks_v1,[[-1,'rocket',7,2,-1,6,2,-1]]);
+  assert.equal(JSON.stringify(index).includes('Before the cut'),false);
+  assert.deepEqual(codec.decodeReplayDeltaChunk(zstdDecompressSync(clip.subarray(boundary))).ticks,
+    ticks.slice(job.start,job.end));
+  const plain=await cutClip(job,read,codec);
+  assert.deepEqual(clip.subarray(boundary),plain.body.subarray(32+plain.body.readUInt32LE(16)));
+  body[32+body.readUInt32LE(16)]^=1;
+  await assert.rejects(cutClip(job,read,previous,undefined,combat));
+});
+
 test('aligned cuts agree with full replay seeks including gaps, clock corrections and ambiguous times', () => {
   const host = {id:'host',role:'host',frame_count:350,first_update:0};
   const client = {id:'client-0',role:'client',frame_count:100,clocks:[{frame:0,game_tick:50}],
@@ -161,6 +189,19 @@ test('a separately recorded client uses its own clock, roster slot, events and o
   const payload = 32 + result.body.readUInt32LE(16);
   const index = JSON.parse(zstdDecompressSync(result.body.subarray(32,payload)));
   assert.deepEqual(index.replay.events,['13: inside']);
+  for (const delay of [0,4,-1,25]) {
+    const withDelay = {...view,host_track:{...view.host_track,pad:{pipeline_ticks:delay,locals:7}}};
+    const metadata = async views => {
+      const {body} = await cut({...job,views});
+      return JSON.parse(zstdDecompressSync(body.subarray(32,32+body.readUInt32LE(16)))).replay.game_meta;
+    };
+    // The attached client has no recorded delay. Only a host fallback
+    // may use the host's setting, including an explicit zero.
+    assert.equal((await metadata([withDelay])).input_pipeline_ticks,undefined);
+    const fallback = await metadata([{...withDelay,recorded_own_player:2}]);
+    assert.equal(fallback.input_pipeline_ticks,delay >= 0 && delay <= 24 ? delay : undefined);
+    assert.equal(fallback.pad,undefined);
+  }
   assert.deepEqual(codec.decodeReplayDeltaChunk(zstdDecompressSync(result.body.subarray(payload))).ticks, client.ticks.slice(12,22));
   const feedJob = {...job, source_stride:1, feed_events:[{source_tick:42, kind:'kill', killer_slot:2, victim_slot:0},
     {source_tick:49, kind:'kill', killer_slot:0, victim_slot:2}]};

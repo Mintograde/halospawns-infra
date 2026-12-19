@@ -122,7 +122,8 @@ async function selectWorld(job, readSource, codec, readObject) {
       openClient = async track => openWorld(await readObject(track.artifact), track.artifact.size_bytes, track.frame_count, 5);
     }
   }
-  const fallback = {world:hostWorld, hostWorld, track_id:'host', player_slot:job.player_slot, start:job.start, end:job.end};
+  const fallback = {world:hostWorld, hostWorld, track_id:'host', player_slot:job.player_slot,
+    pipeline:host?.pad?.pipeline_ticks, start:job.start, end:job.end};
   if (!job.player_name || !clients.length) return fallback;
   const isSubject = async (world, slot) => {
     const names = await playerNames(world, [slot], codec.decodeReplayDeltaChunk);
@@ -137,7 +138,8 @@ async function selectWorld(job, readSource, codec, readObject) {
     const world = await openClient(track);
     if (!await isSubject(world, track.recorded_own_player)) continue;
     if (selected) return fallback;
-    selected = {world, hostWorld, track_id:track.id, player_slot:track.recorded_own_player, ...interval};
+    selected = {world, hostWorld, track_id:track.id, player_slot:track.recorded_own_player,
+      pipeline:track.pad?.pipeline_ticks, ...interval};
   }
   return selected ?? fallback;
 }
@@ -175,7 +177,7 @@ export async function readHeadshotCamo(job, readSource, codec) {
   return {lease:job.lease, readings};
 }
 
-export async function cutClip(job, readSource, codec, readObject) {
+export async function cutClip(job, readSource, codec, readObject, combat) {
   const {rate} = job;
   assert.ok(Number.isInteger(job.start) && Number.isInteger(job.end) && job.start >= 0
     && job.start < job.end && job.end <= job.source.tick_count);
@@ -198,6 +200,10 @@ export async function cutClip(job, readSource, codec, readObject) {
   }
   const {worldSize, header, version, indexSize, manifest} = world;
   const {decodeReplayDeltaChunk, encodeReplayDeltaChunk} = codec;
+  // The first visible frame can already contain blast marks. Read a bounded
+  // prefix of the chosen perspective, leaving earlier pose streams compressed.
+  const effects = combat && start > 0 ? combat.createCombatIndex(rate, {marksOnly:true}) : null;
+  const historyStart = effects ? Math.max(0, start - combat.MARK_SECONDS * rate - 2) : start;
   let payloadSize = 0, consumed = 0;
   const parts = [], chunks = [];
   let ticks = [], runs = [], outputCount = 0, totalRaw = 0;
@@ -223,8 +229,13 @@ export async function cutClip(job, readSource, codec, readObject) {
     consumed += c.compressedBytes;
     let lo = Math.max(0,start-c.firstTick);
     const hi = Math.min(c.tickCount,end-c.firstTick);
-    if (lo >= hi) continue;
-    const {ticks:sourceTicks, poses} = await readChunk(world, c, decodeReplayDeltaChunk, true);
+    if (c.firstTick >= end || c.firstTick + c.tickCount <= historyStart) continue;
+    const {ticks:sourceTicks, poses} = await readChunk(world, c, decodeReplayDeltaChunk, lo < hi);
+    if (effects && c.firstTick <= start) {
+      for (let j = Math.max(0, historyStart - c.firstTick); j < c.tickCount && c.firstTick + j <= start; j++) {
+        effects.append(sourceTicks[j], c.firstTick + j);
+      }
+    }
     while (lo < hi) {
       const stop = Math.min(hi,lo+frames-ticks.length);
       if (poses) runs.push(...slicePoseRuns(poses,c.tickCount,lo,stop,ticks.length));
@@ -242,6 +253,13 @@ export async function cutClip(job, readSource, codec, readObject) {
   const players = Object.fromEntries(Object.entries(meta.players ?? {}).map(([slot,p]) =>
     [slot, Object.fromEntries(Object.entries(p ?? {}).filter(([k]) => ['name','team','player_index'].includes(k)))]));
   const gameMeta = Object.fromEntries(['map_name','game_type','has_teams'].filter(k=>k in meta).map(k=>[k,meta[k]]));
+  // The standalone clip loses the track envelope. Carry only its initial
+  // display delay. Never include PAD samples or frames beyond the cut.
+  if (Number.isInteger(selected.pipeline) && selected.pipeline >= 0 && selected.pipeline <= 24) {
+    gameMeta.input_pipeline_ticks = selected.pipeline;
+  }
+  const marks = effects?.clipStart(start);
+  if (marks?.length) gameMeta.blast_marks_v1 = marks;
   const replay = {game_meta:{...gameMeta,players}, summary:{is_full_game:false,
     recording_duration:outputCount/rate, ticks_elapsed:outputCount, ticks_recorded:outputCount, ticks_dropped:0},
     events:events.filter(e => {

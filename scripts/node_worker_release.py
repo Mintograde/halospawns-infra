@@ -11,11 +11,13 @@ ROOT = Path(__file__).resolve().parents[1]
 VIEWER = ROOT.parent / "halospawns-svelte/packages/viewer/src/lib/core/session/replayDeltaCodec.js"
 
 
-def package(worker, modules):
+def package(worker, modules, *, viewer_modules=()):
     # Include the same delta reader as the site and only the film reader's
     # static dependency closure. The managed Node runtime supplies the AWS SDK.
     todo = [worker / name for name in modules]
     files = {"index.mjs": worker / "index.mjs", "replayDeltaCodec.mjs": VIEWER}
+    for module in viewer_modules:
+        files[module + ".mjs"] = VIEWER.with_name(module + ".js")
     while todo:
         source = todo.pop().resolve()
         key = source.relative_to(ROOT).as_posix()
