@@ -61,6 +61,16 @@ The API returns one signed asset descriptor for the requested layer, coverage co
 3. Verify the new products, coverage, signed asset reads, aggregate membership and backlog before enabling the site build. Pending or unsupported recordings have explicit states.
 4. On rollback, revert the site and worker before removing support for the callback. Retain the additive migration and old product generations.
 
+## Initial item movement in dev on 2026-12-20
+
+Worker 17 (`8d03596`) and [API 440](https://github.com/Mintograde/halospawns-api/actions/runs/50638723758) (`851c6ef`) use `.tactics2`. No new migration was required. Roll back the API and worker together with the matching site reader. Preserve both the previous builds and the immutable files they reference.
+
+The historical pass ran locally. Of 6,287 games, 908 had no affected observations. The other 5,379 used 5,238 host films from `V:\gitgudreplays`, 139 cached host recordings and two verified dev recordings downloaded for local processing. The two downloads covered one game with no local source and one film that diverged during playback. The local film runs matched 2,914,725 recorded hash checks. The 128 games checked through both a film and a cached host recording produced identical item and grenade rows.
+
+Across individual games, 16,748 distinct throws qualified as possible tricks, down from 29,192. Of 37,468 rocket pickups, 16,116 were directly from spawn. Failed approaches fell from 2,341 to 1,198. Pickup locations, post-pickup eligibility, ordinary grenade observations and all spawn and threat assets were preserved. Large map charts still use samples.
+
+Before publication the local reducer reproduced the original layer hashes for all 308 map scopes. All 9,117 changed files passed remote readback before the 6,595 completed build records were inserted in one transaction. The worker schedule had no historical backlog when the API switched. The Linux package matched all four layers on nine recordings spanning seven engine profiles and both tick rates. Chrome verified the game and map views on the local frontend. The site changes remain uncommitted.
+
 ## Dev deployment on 2026-12-19
 
 Dev now runs [API 439](https://github.com/Mintograde/halospawns-api/actions/runs/50573301102) from `6bebf49` and movement worker 16 from `f15aa12`. The migration `20261219020000_tactical_heatmaps.sql` is applied and its statistics trigger is enabled. Docker storage was full, so the worker used the pinned Rust 1.96.1 toolchain on Linux under WSL and the publisher's ZIP packaging code. The static Linux binary passed native and packaged tests. The pinned worker reproduced all four reference layers before the live schedule switched to it. The frontend remains local and uncommitted.
