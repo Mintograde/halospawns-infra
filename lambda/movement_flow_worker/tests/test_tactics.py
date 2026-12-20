@@ -24,7 +24,8 @@ def fixture(rate=30):
                           dealt=[[rate, 20], [t+rate, 30]], camo=[], overshield=[])},
         grenade_pairs=[[1, 0, "frag grenade"]])
     raw = dict(players=[player(t-1, 1, 4), player(t, 1, 4), player(t), player(t+rate*2),
-                        player(t+rate*7, body=3)], throws=[], moves=[], cycles=[], partial=False)
+                        player(t+rate*7, body=3)], throws=[], moves=[], cycles=[],
+               placements=[], partial=False)
     return evidence, raw
 
 
@@ -84,6 +85,7 @@ class TacticsTests(TestCase):
         raw["moves"] = [[210, 4, 700, [1, 0, 1], [1.2, 0, 1]],
                         [211, 4, 700, [1.2, 0, 1], [1.4, 0, 1]],
                         [211, 4, 701, [1, 0, 1], [8, 0, 1]]]
+        raw["placements"] = [[0, 4, 700, [1, 0, 1], 300]]
         rows, partial = tactics.grenade_rows(e, raw, tactics.World(raw, e, 1))
         self.assertTrue(partial)
         self.assertEqual(rows[0]["hits"], [[[1, 0, 1], 20]])
@@ -95,6 +97,61 @@ class TacticsTests(TestCase):
         rows, _ = tactics.grenade_rows(e, raw, tactics.World(raw, e, 1))
         self.assertFalse(any(r.get("hits") or r.get("kills") or r.get("moved") for r in rows))
         self.assertEqual(sum(r["kind"] == "kill" for r in rows), 1)
+
+    def test_only_first_displacement_per_spawn_is_a_trick(self):
+        for fps in (30, 120):
+            e, raw = fixture(fps)
+            pad, away = [1, 0, 1], [1.2, 0, 1]
+            raw["placements"] = [[0, 2, 10, pad, 4*fps], [4*fps, 2, 11, pad, 8*fps],
+                                 [0, 8, 12, pad, 4*fps], [0, 4, 13, pad, fps]]
+            raw["moves"] = [
+                [fps, 8, 12, pad, away],  # moved before any blast
+                [2*fps, 2, 10, pad, away],
+                [2*fps, 4, 13, pad, away],  # dropped after first pickup
+                [2*fps, 8, 12, away, pad],
+                [3*fps, 2, 10, away, pad],
+                [5*fps, 2, 11, pad, away],
+            ]
+            raw["throws"] = [dict(start=t-fps, end=t, path=[away, pad], kind="frag",
+                                  slot=1, attached=False) for t in (2*fps, 3*fps, 5*fps)]
+            rows, _ = tactics.grenade_rows(e, raw, tactics.World(raw, e, 1))
+            self.assertEqual([len(r["moved"]) for r in rows[:3]], [1, 0, 1])
+            self.assertEqual(rows[0]["moved"][0][0], "overshield")
+
+    def test_launcher_approach_needs_the_live_unmoved_spawn(self):
+        e, raw = fixture()
+        pad = [1, 0, 1]
+        raw["players"] = [player(150, x=6), player(179), player(180, rocket=42),
+                          player(210), player(240, rocket=42), player(269, x=6), player(299)]
+        raw["placements"] = [[150, 4, 42, pad, 180], [270, 4, 43, pad, 310]]
+        raw["cycles"] = [[150, 4, pad], [270, 4, pad]]
+        def approaches():
+            rows, _ = tactics.item_rows(e, raw, tactics.World(raw, e, 1))
+            return ([r["on_pad"] for r in rows if r["kind"] == "pickup"],
+                    [r["t"] for r in rows if r["kind"] == "failed"])
+        self.assertEqual(approaches(), ([True, False], [300]))
+        raw["moves"] = [[170, 4, 42, pad, [1.1, 0, 1]], [295, 4, 43, pad, [4, 0, 1]]]
+        self.assertEqual(approaches(), ([False, False], []))
+        raw["moves"] = []
+        raw["placements"][1][-1] = 300  # taken by another player at death
+        self.assertEqual(approaches(), ([True, False], []))
+        raw["placements"][1][0] = raw["cycles"][1][0] = 305
+        self.assertEqual(approaches(), ([True, False], []))
+
+    def test_initial_weapon_settling_and_second_blast_during_travel(self):
+        pad, rest = [0, 0, 0], [.08, -.035, .014]
+        raw = dict(placements=[[0, 4, 1, pad, 500]],
+                   moves=[[3, 4, 1, pad, rest]])
+        self.assertIn((500, 1), tactics.SpawnItems(raw, 120).pickups)
+        raw["moves"] += [[t, 4, 1, rest, [t/100, 0, 0]] for t in range(40, 72)]
+        first, second = {"moved": []}, {"moved": []}
+        def nearby(t, _):
+            return [first] if t == 40 else [second] if t == 55 else []
+        history = tactics.SpawnItems(raw, 120)
+        tactics.link_tricks(raw["moves"], history, nearby, 120, 1)
+        self.assertEqual(first["moved"][0][1][-1], [.54, 0, 0])
+        self.assertEqual(second["moved"], [])
+        self.assertFalse(history.pickups)
 
     def test_cohort_preserves_roles_and_strips_game_specific_fields(self):
         e, raw = fixture()

@@ -15,14 +15,19 @@ PRESENCE = "halospawns.situationPresence.v1"
 _map_pads = {}
 
 
-def power_item_code(manager, item):
+def power_item_code(manager, item, *, include_sniper=False):
     if item.primary_class == 0x65716970:  # eqip, equipment type after the object/item block
         offset = manager.pointer_to_offset(item.tag_data_pointer) + 0x308
         kind, = struct.unpack_from("<h", manager.data, offset)
         return {3: 1, 2: 2}.get(kind, 0)
-    if item.primary_class != 0x77656170 or "rocket launcher" not in (
-        item.path.lower().replace("_", " ")
-    ):
+    if item.primary_class != 0x77656170:
+        return 0
+    path = item.path.lower().replace("_", " ")
+    if "rocket launcher" in path:
+        code = 4
+    elif include_sniper and "sniper rifle" in path:
+        code = 8
+    else:
         return 0
     # The HEK weapon block ends with the magazine and trigger reflexives.
     # A magazine's initial round count includes its loaded rounds. Temple
@@ -37,11 +42,11 @@ def power_item_code(manager, item):
     for i in range(count):
         initial, = struct.unpack_from("<h", manager.data, magazines + 112 * i + 6)
         if initial > 0:
-            return 4
+            return code
     return 0
 
 
-def equipment_pads(data):
+def equipment_pads(data, *, include_sniper=False):
     manager = MapManager(data)
     pads = []
     for pad in manager.get_scenario().data.netgame_equipment:
@@ -54,7 +59,7 @@ def equipment_pads(data):
             item = manager.resolve_dependency(draw.item)
             if not item or draw.weight <= 0:
                 continue
-            tags[item.path] = power_item_code(manager, item)
+            tags[item.path] = power_item_code(manager, item, include_sniper=include_sniper)
         if any(tags.values()):
             pads.append({"position": [pad.position.x, pad.position.y, pad.position.z],
                          "types": pad.spawn_types, "tags": tags,
@@ -62,18 +67,19 @@ def equipment_pads(data):
     return pads
 
 
-def map_config(job, stride, cache=None):
+def map_config(job, stride, cache=None, *, include_sniper=False):
     source = job.get("map_source")
     pads = None
     if source:
         digest = source["sha256"]
-        if digest not in _map_pads and cache is not None:
-            saved = cache.read("maps/pads/" + digest, 2 << 20)
+        key = ("tactical/" if include_sniper else "") + digest
+        if key not in _map_pads and cache is not None:
+            saved = cache.read("maps/pads/" + key, 2 << 20)
             if saved:
                 if len(_map_pads) >= 128:
                     _map_pads.clear()
-                _map_pads[digest] = json.loads(saved)
-        if digest not in _map_pads:
+                _map_pads[key] = json.loads(saved)
+        if key not in _map_pads:
             size = source["size_bytes"]
             if not 0 < size <= 512 << 20:
                 raise ValueError("Invalid approved map size")
@@ -88,10 +94,10 @@ def map_config(job, stride, cache=None):
                 raise ValueError("Approved map hash mismatch")
             if len(_map_pads) >= 128:
                 _map_pads.clear()
-            _map_pads[digest] = equipment_pads(data)
+            _map_pads[key] = equipment_pads(data, include_sniper=include_sniper)
             if cache is not None:
-                cache.write("maps/pads/" + digest, json.dumps(_map_pads[digest]).encode())
-        pads = _map_pads[digest]
+                cache.write("maps/pads/" + key, json.dumps(_map_pads[key]).encode())
+        pads = _map_pads[key]
         override = job.get("item_period")
         if isinstance(override, int) and override > 0:
             pads = [dict(p, period=min(override, 180)) for p in pads]

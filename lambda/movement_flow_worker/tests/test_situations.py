@@ -16,6 +16,15 @@ class SituationTests(unittest.TestCase):
         self.assertEqual(windows.power_item_code(manager, item), 0)
         struct.pack_into("<h", data, 1300 + 112 + 6, 4)
         self.assertEqual(windows.power_item_code(manager, item), 4)
+        item.path = "weapons/sniper rifle"
+        self.assertEqual(windows.power_item_code(manager, item), 0)
+        self.assertEqual(windows.power_item_code(manager, item, include_sniper=True), 8)
+
+    def test_sniper_pads_are_cached_separately_from_situation_timers(self):
+        job = {"map_source": {"sha256": "example"}}
+        with patch.dict(windows._map_pads, {"example": [], "tactical/example": [{"period": 30}]}):
+            self.assertEqual(windows.map_config(job, 1)["pads"], [])
+            self.assertEqual(windows.map_config(job, 1, include_sniper=True)["pads"], [{"period": 30}])
 
     def test_override_uses_the_recording_and_preserves_cached_map_timers(self):
         pads = [{"period": 60}, {"period": 120}]

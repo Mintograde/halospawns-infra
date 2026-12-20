@@ -25,10 +25,53 @@ def point(p):
     return [round(x, 3) for x in p] if p is not None else None
 
 
+class SpawnItems:
+    """Follow each observed pad spawn until it moves, disappears or is held."""
+
+    def __init__(self, raw, fps):
+        self.launchers = {}
+        self.pickups = set()
+        self.first_moves = set()
+        remaining = {(code, handle): (start, pos, end)
+                     for start, code, handle, pos, end in raw["placements"]}
+        for frame, code, handle, origin, target in raw["moves"]:
+            key = code, handle
+            if key not in remaining:
+                continue
+            start, pad, end = remaining[key]
+            if not start < frame < end:
+                continue
+            # Gravity can settle a new item vertically. At 120 Hz a weapon can
+            # also snap sideways by ~0.09 units as it comes to rest on the floor.
+            # Limit this exception to the initial settling frames.
+            if frame - start <= max(1, fps // 20):
+                horizontal = dist(origin[:2], target[:2])
+                dz = target[2] - origin[2]
+                if dist(pad, target) <= 0.15 and (
+                    (horizontal <= 0.002 and dz < 0)
+                    or (code in (4, 8) and 0.08 <= horizontal <= 0.10 and 0.01 <= dz <= 0.02)
+                ):
+                    continue
+            # Even an unattributed or slow displacement consumes the spawn.
+            del remaining[key]
+            if dist(origin, pad) <= 0.15:
+                self.first_moves.add((frame, code, handle))
+            if code == 4:
+                self.launchers[start, tuple(pad)] = frame
+        for (code, handle), (start, pad, end) in remaining.items():
+            if code == 4:
+                self.launchers[start, tuple(pad)] = end
+                self.pickups.add((end, handle))
+
+    def available(self, start, pad, frame):
+        return start <= frame < self.launchers.get((start, tuple(pad)), start)
+
+
 class World:
     def __init__(self, raw, inputs, stride):
         self.stride = stride
         self.rate = inputs["rate"]
+        self.spawn_items = SpawnItems(raw, self.rate // stride)
         self.stop = inputs["stop"]
         self.deaths = defaultdict(list)
         for tick, _, victim, *_ in inputs["deaths"]:
@@ -181,8 +224,11 @@ def item_rows(inputs, raw, world):
         if not alive:
             partial = True
             continue
-        rows.append(dict(kind="pickup", item=item, slot=slot, at=alive[2], t=tick,
-                         path=world.route(slot, tick, alive[:2])))
+        row = dict(kind="pickup", item=item, slot=slot, at=alive[2], t=tick,
+                   path=world.route(slot, tick, alive[:2]))
+        if item == "rockets":
+            row["on_pad"] = (tick // world.stride, alive[5]) in world.spawn_items.pickups
+        rows.append(row)
     for frame, code, pad in raw["cycles"]:
         t = frame * world.stride
         name = ITEM[code]
@@ -220,6 +266,9 @@ def item_rows(inputs, raw, world):
             # nearby before this player acquired the item. No intent is inferred.
             for _, cycle, pad in sorted(near):
                 if not -5*rate <= t-cycle <= 10*rate or dist(pad, vpos) > 3:
+                    continue
+                if item == "rockets" and not world.spawn_items.available(
+                        cycle // world.stride, pad, t // world.stride):
                     continue
                 path = world.route(v, t-1, state[:2])
                 path = [r for r in path if -5 <= r[0] <= 0]
@@ -299,32 +348,36 @@ def grenade_rows(inputs, raw, world):
                         r["hits"].append([p[2], damage])
                     else:
                         partial = True
-    # Keep associations distinct from proof of causation. A nearby launcher,
-    # rifle or powerup must actually move with the same object identity.
-    # Only consider the start of motion, never a weapon already flying past
-    # an explosion. Follow the same item for up to two seconds. Sampling at
-    # 10 Hz keeps the display compact and drops all internal object handles.
+    link_tricks(raw["moves"], world.spawn_items, nearby, rate, world.stride)
+    return rows, partial
+
+
+def link_tricks(moves, spawn_items, nearby, rate, stride):
+    # A uniquely timed blast is evidence of a possible trick. Follow only
+    # that first impulse, stopping at a gap or another nearby explosion.
     moving = {}
-    fps = rate // world.stride
-    for frame, code, handle, origin, target in raw["moves"]:
+    fps = rate // stride
+    for frame, code, handle, origin, target in moves:
         key = (code, handle)
-        last_frame, start, path = moving.get(key, (-2, 0, None))
-        if frame != last_frame + 1:
-            path = None
-            candidates = nearby(frame * world.stride, origin)
+        if (frame, code, handle) in spawn_items.first_moves:
+            candidates = nearby(frame * stride, origin)
             if len(candidates) == 1 and dist(origin, target)*fps >= 1:
                 r = candidates[0]
                 if not any(m[0] == ITEM[code] for m in r["moved"]):
-                    start = frame
                     path = [origin, target]
                     r["moved"].append([ITEM[code], path])
-        elif path is not None and frame-start < fps*2:
+                    moving[key] = frame, frame, path, r
+        elif key in moving:
+            last, start, path, throw = moving[key]
+            if (frame != last + 1 or frame-start >= fps*2
+                    or any(r is not throw for r in nearby(frame * stride, origin))):
+                del moving[key]
+                continue
             if (frame-start) % (fps//10) == 0:
                 path.append(target)
             else:
                 path[-1] = target
-        moving[key] = frame, start, path
-    return rows, partial
+            moving[key] = frame, start, path, throw
 
 
 def build_layers(raw, inputs, stride, has_pads):

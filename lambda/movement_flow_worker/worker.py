@@ -194,7 +194,8 @@ def game_products(job, directory, formats):
     options = {"Bucket": bucket, "Key": source["key"]}
     if source["version"]:
         options["VersionId"] = source["version"]
-    source_revision = job["revision"].removesuffix(".paths1").removesuffix(".situations1").removesuffix(".score1").removesuffix(".tactics1")
+    source_revision = (job["revision"].removesuffix(".paths1").removesuffix(".situations1")
+                       .removesuffix(".score1").removesuffix(".tactics1").removesuffix(".tactics2"))
     source_hash, _, recipe = source_revision.partition(".")
     require(HASH.fullmatch(source_hash), "invalid source hash")
     playback = source["playback"] or {"tick_rate": 30, "source_tick_rate": 30}
@@ -214,7 +215,7 @@ def game_products(job, directory, formats):
     cache = Cache(S3)
     def inputs(fmt):
         if fmt == "tactics":
-            return [tactics.SCHEMA, evidence, job["tactical"]]
+            return [tactics.SCHEMA, "tactics2", evidence, job["tactical"]]
         return job["score_evidence"] if fmt == "score" else evidence if fmt == "situations" else None
     exact = {fmt: "games/products/" + fingerprint([fmt, source_hash, source["size_bytes"],
              source["manifest_sha256"], clock, inputs(fmt)])
@@ -252,7 +253,7 @@ def game_products(job, directory, formats):
                 require(read_source(options, offset, size, output) == host_hash, "source hash mismatch")
             for fmt in missing:
                 if fmt == "tactics":
-                    config = situation_windows.map_config(job, stride, cache)
+                    config = situation_windows.map_config(job, stride, cache, include_sniper=True)
                     (root / fmt).write_text(json.dumps({
                         "ticks": tactics.evidence_ticks(job["tactical"], stride),
                         "pads": config["pads"],

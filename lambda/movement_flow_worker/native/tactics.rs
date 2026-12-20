@@ -68,6 +68,9 @@ struct TacticalObservations {
         Option<i64>,
     )>,
     cycles: Vec<(usize, u8, Location)>,
+    // First uninterrupted ground interval [start, end) for an item observed
+    // spawning on an active pad. A returned or dropped object cannot re-arm it.
+    placements: Vec<(usize, u8, i64, Location, usize)>,
     moves: Vec<(usize, u8, i64, Location, Location)>,
     gaps: bool,
     throws: Vec<Throw>,
@@ -80,6 +83,8 @@ pub(super) struct Tactics {
     last_clock: Option<i64>,
     segment: usize,
     ground: GroundItems,
+    seen_items: std::collections::BTreeSet<i64>,
+    placed: std::collections::BTreeMap<i64, usize>,
     held: [Option<i64>; crate::SLOTS],
     flights: std::collections::BTreeMap<i64, Throw>,
     interrupted: std::collections::BTreeSet<i64>,
@@ -99,6 +104,8 @@ impl Tactics {
             last_clock: None,
             segment: 0,
             ground: Default::default(),
+            seen_items: Default::default(),
+            placed: Default::default(),
             held: [None; crate::SLOTS],
             flights: Default::default(),
             interrupted: Default::default(),
@@ -122,6 +129,7 @@ impl Tactics {
             self.flights.clear();
             self.held.fill(None);
             self.ground.clear();
+            self.placed.clear();
         }
         self.last_clock = clock;
         if clock.is_none() {
@@ -242,7 +250,7 @@ impl Tactics {
                 }
                 flight.last = pos;
                 current.insert(id, flight);
-            } else if parent.is_none() && owner.is_none() {
+            } else {
                 let code = match tag {
                     "powerups\\active camouflage" => 1,
                     "powerups\\over shield" => 2,
@@ -261,12 +269,17 @@ impl Tactics {
                 if code == 0 {
                     continue;
                 }
+                let first = self.seen_items.insert(id);
+                if parent.is_some() || owner.is_some() || held.contains(&Some(id)) {
+                    continue;
+                }
                 ground.insert(id, (code, pos));
                 if let Some((_, old)) = self.ground.get(&id) {
                     if tactical_distance(pos, *old) > 0.002 {
                         obs.moves.push((t, code, id, *old, pos));
                     }
-                } else if !self.held.contains(&Some(id))
+                } else if first
+                    && !self.held.contains(&Some(id))
                     && let Some(clock) = clock
                     && (contiguous || clock == 0)
                     && self.config.pads.iter().flatten().any(|p| {
@@ -276,10 +289,24 @@ impl Tactics {
                             && tactical_distance(p.position, pos) <= 0.35
                     })
                 {
-                    obs.cycles.push((t, code, pos));
+                    if code != 8 {
+                        obs.cycles.push((t, code, pos));
+                    }
+                    self.placed.insert(id, obs.placements.len());
+                    obs.placements.push((t, code, id, pos, t + 1));
                 }
             }
         }
+        self.seen_items.extend(held.iter().flatten().copied());
+        self.placed.retain(|id, index| {
+            let placement = &mut obs.placements[*index];
+            if ground.get(id).is_some_and(|(code, _)| *code == placement.1) {
+                placement.4 = t + 1;
+                true
+            } else {
+                false
+            }
+        });
         for (_, mut flight) in std::mem::replace(&mut self.flights, current) {
             if t - flight.start >= 2 {
                 if flight.path.last() != Some(&flight.last) {
@@ -295,7 +322,8 @@ impl Tactics {
         if obs.players.len() > 650000
             || obs.throws.len() > 16000
             || obs.moves.len() > 180000
-            || obs.cycles.len() > 16000
+            || obs.placements.len() > 16000
+            || self.seen_items.len() > 180000
         {
             return Err("tactical evidence exceeds bounds".into());
         }
@@ -353,12 +381,33 @@ mod tactical_tests {
             }
             let result = reader.observations;
             assert_eq!(result.cycles, vec![(2, 2, [1., 0., 0.])]);
+            assert_eq!(result.placements, vec![(2, 2, 31, [1., 0., 0.], 5)]);
             assert_eq!(result.players[1].8, Some(19));
             assert_eq!(result.throws.len(), 1);
             let throw = &result.throws[0];
             assert_eq!((throw.start, throw.end, throw.slot), (2, Some(4), Some(0)));
             assert_eq!(throw.path, vec![[1., 0., 1.], [1.5, 0., 1.]]);
         }
+    }
+
+    #[test]
+    fn a_dropped_item_on_a_due_pad_does_not_start_a_new_interval() {
+        let mut reader = Tactics::new(
+            br#"{"ticks":[],"pads":[{"position":[1,0,0],"period":1,
+            "types":[2,0,0,0],"tags":{"shield":4}}]}"#
+                .as_slice(),
+            30,
+        )
+        .unwrap();
+        for i in 0..=31 {
+            reader
+                .observe(&tick(None, i == 0 || i >= 30), i, Some(i as f64))
+                .unwrap();
+        }
+        assert_eq!(
+            reader.observations.placements,
+            vec![(0, 4, 31, [1., 0., 0.], 1)]
+        );
     }
 
     #[test]
