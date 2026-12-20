@@ -46,7 +46,7 @@ def power_item_code(manager, item, *, include_sniper=False):
     return 0
 
 
-def equipment_pads(data, *, include_sniper=False):
+def equipment_pads(data, *, tactical=False):
     manager = MapManager(data)
     pads = []
     for pad in manager.get_scenario().data.netgame_equipment:
@@ -59,7 +59,13 @@ def equipment_pads(data, *, include_sniper=False):
             item = manager.resolve_dependency(draw.item)
             if not item or draw.weight <= 0:
                 continue
-            tags[item.path] = power_item_code(manager, item, include_sniper=include_sniper)
+            tags[item.path] = power_item_code(manager, item, include_sniper=tactical)
+            # PB2's game_engine_remap_weapon can spawn a launcher here (e.g.
+            # Derelict Slayer). The host must still show an actual new rocket
+            # object at the active pad on a due tick. Never count the flame gun.
+            if (tactical and item.primary_class == 0x77656170
+                    and item.path == r"weapons\flamethrower\flamethrower"):
+                tags[r"weapons\rocket launcher\rocket launcher"] = 4
         if any(tags.values()):
             pads.append({"position": [pad.position.x, pad.position.y, pad.position.z],
                          "types": pad.spawn_types, "tags": tags,
@@ -67,12 +73,12 @@ def equipment_pads(data, *, include_sniper=False):
     return pads
 
 
-def map_config(job, stride, cache=None, *, include_sniper=False):
+def map_config(job, stride, cache=None, *, tactical=False):
     source = job.get("map_source")
     pads = None
     if source:
         digest = source["sha256"]
-        key = ("tactical/" if include_sniper else "") + digest
+        key = ("tactical-v3/" if tactical else "") + digest
         if key not in _map_pads and cache is not None:
             saved = cache.read("maps/pads/" + key, 2 << 20)
             if saved:
@@ -94,7 +100,7 @@ def map_config(job, stride, cache=None, *, include_sniper=False):
                 raise ValueError("Approved map hash mismatch")
             if len(_map_pads) >= 128:
                 _map_pads.clear()
-            _map_pads[key] = equipment_pads(data, include_sniper=include_sniper)
+            _map_pads[key] = equipment_pads(data, tactical=tactical)
             if cache is not None:
                 cache.write("maps/pads/" + key, json.dumps(_map_pads[key]).encode())
         pads = _map_pads[key]

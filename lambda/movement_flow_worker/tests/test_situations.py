@@ -20,11 +20,33 @@ class SituationTests(unittest.TestCase):
         self.assertEqual(windows.power_item_code(manager, item), 0)
         self.assertEqual(windows.power_item_code(manager, item, include_sniper=True), 8)
 
-    def test_sniper_pads_are_cached_separately_from_situation_timers(self):
+    def test_tactical_pads_are_cached_separately_from_prior_pads_and_situation_timers(self):
         job = {"map_source": {"sha256": "example"}}
-        with patch.dict(windows._map_pads, {"example": [], "tactical/example": [{"period": 30}]}):
+        with patch.dict(windows._map_pads, {"example": [], "tactical/example": [],
+                                            "tactical-v3/example": [{"period": 30}]}):
             self.assertEqual(windows.map_config(job, 1)["pads"], [])
-            self.assertEqual(windows.map_config(job, 1, include_sniper=True)["pads"], [{"period": 30}])
+            self.assertEqual(windows.map_config(job, 1, tactical=True)["pads"], [{"period": 30}])
+
+    def test_launcher_remap_matches_the_actual_host_tag_only(self):
+        flame = r"weapons\flamethrower\flamethrower"
+        rocket = r"weapons\rocket launcher\rocket launcher"
+        weapon = SimpleNamespace(primary_class=0x77656170, path=flame)
+        draw = SimpleNamespace(weight=100, item=weapon)
+        pad = SimpleNamespace(position=SimpleNamespace(x=1, y=2, z=3), spawn_types=[13, 0, 0, 0],
+                              spawn_time=0, item_collection=object())
+        with patch.object(windows, "MapManager") as manager:
+            scenario = manager.return_value
+            scenario.get_scenario.return_value.data.netgame_equipment = [pad]
+            scenario.resolve_dependency.side_effect = lambda item: item
+            collection = scenario.read_tag.return_value.data
+            collection.permutations = [draw]
+            collection.default_spawn_time = 0
+            self.assertEqual(windows.equipment_pads(b""), [])
+            [candidate] = windows.equipment_pads(b"", tactical=True)
+            self.assertEqual(candidate, dict(position=[1, 2, 3], tags={flame: 0, rocket: 4},
+                                             types=pad.spawn_types, period=30))
+            weapon.path = r"custom\flamethrower"
+            self.assertEqual(windows.equipment_pads(b"", tactical=True), [])
 
     def test_override_uses_the_recording_and_preserves_cached_map_timers(self):
         pads = [{"period": 60}, {"period": 120}]
