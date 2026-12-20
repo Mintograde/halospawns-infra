@@ -58,9 +58,21 @@ The API returns one signed asset descriptor for the requested layer, coverage co
 3. Verify the new products, coverage, signed asset reads, aggregate membership and backlog before enabling the site build. Pending or unsupported recordings have explicit states.
 4. On rollback, revert the site and worker before removing support for the callback. Retain the additive migration and old product generations.
 
-Local checks used a saved 30 Hz Chill Out 2v2. It yielded 93 respawns, 12 damaged within two seconds, 10 deaths within five seconds out of 92 resolved windows, 71 living teammate observations, 92 paired kills, 28 item appearances, 232 tracked grenade releases and 12 credited grenade kills. These numbers describe one recording. Both rates are covered by synthetic tests. The browser checks used a fixture for game details and a one-game map. The migration was exercised on isolated PostgreSQL only.
+## Dev deployment on 2026-12-19
 
-## Local change and check record
+Dev now runs [API 439](https://github.com/Mintograde/halospawns-api/actions/runs/50573301102) from `6bebf49` and movement worker 16 from `f15aa12`. The migration `20261219020000_tactical_heatmaps.sql` is applied and its statistics trigger is enabled. Docker storage was full, so the worker used the pinned Rust 1.96.1 toolchain on Linux under WSL and the publisher's ZIP packaging code. The static Linux binary passed native and packaged tests. The pinned worker reproduced all four reference layers before the live schedule switched to it. The frontend remains local and uncommitted.
+
+The backfill used the existing worker claim and completion paths. All 6,257 supported public games finished, including 12 new arrivals. There were 76 recordings at 30 Hz and 6,181 at 120 Hz. Of these, 6,219 had at least one observation. The 38 empty results were short Slayer recordings with opening lives and no deaths. Another 89 legacy recordings lacked matching native statistics and one public game had no selected recording. Those 90 return unavailable.
+
+All 154 maps with public games have both current results. The default filter includes 4,247 games across 50 maps. The other 104 maps and all 154 approved-only selections had no qualifying games. Source totals were checked against the individual games and the participant exclusions in 238 of them. Before display sampling there were 361,653 respawns, 359,838 paired kills, 1,038,124 item observations and 812,398 grenade records. Ten maps sampled items and eight sampled grenades.
+
+All 23,264 distinct files passed the site's byte, checksum and row validation. A tiny positive damage increment in a Chill Out game rounded to zero at five decimal places. The local reader now accepts that value and still rejects negative or missing amounts. Both frontend builds passed, with 1,240 site tests and 2,354 viewer tests passing and one optional viewer test skipped. Local desktop and mobile Chrome checks covered all five views, hover, lock, replay links and registered map images.
+
+The 647 live API checks covered every map selection, games at both recording rates and all unsupported public games. The two-minute schedule targets the live alias. The alarm was healthy, the worker recorded zero errors or throttles and a final live invocation found no pending tactical builds. All 6,341 prior processed replay references and 38,377 prior completed builds were retained. No replay reparse, production change or site deployment ran. The six dev Terraform plans had no resource actions. The API version output refresh from 432 to 439 remains unapplied.
+
+## Local checks before deployment
+
+Local checks used a saved 30 Hz Chill Out 2v2. It yielded 93 respawns, 12 damaged within two seconds, 10 deaths within five seconds out of 92 resolved windows, 71 living teammate observations, 92 paired kills, 28 item appearances, 232 tracked grenade releases and 12 credited grenade kills. These numbers describe one recording. Both rates are covered by synthetic tests. The browser checks used a fixture for game details and a one-game map. The migration was exercised on isolated PostgreSQL only.
 
 | Project | Files and validation |
 | --- | --- |
