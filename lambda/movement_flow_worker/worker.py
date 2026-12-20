@@ -204,23 +204,35 @@ def game_products(job, directory, formats):
     stride = source_rate // rate
     start = (int(source["start"] or 0) + stride-1) // stride
     end = (int(source["end"]) + stride-1) // stride if source["end"] is not None else 540001
+    products = {}
     if "tactics" in formats:
         if not job.get("tactical"):
-            return {"tactics": tactics.game_product({}, None, stride, False, publish)}
-        require(source_rate == job["tactical"]["rate"], "tactical clock")
+            products["tactics"] = tactics.game_product({}, None, stride, False, publish)
+            formats = [fmt for fmt in formats if fmt != "tactics"]
+            if not formats:
+                return products
+        else:
+            require(source_rate == job["tactical"]["rate"], "tactical clock")
     clock = [source["format"], recipe, rate, stride, start, end, source["tick_count"] or 0]
     pinned_map = job.get("map_source") or {}
     evidence = [pinned_map.get("sha256"), pinned_map.get("size_bytes"), job.get("item_period"),
                 job.get("births")]
     cache = Cache(S3)
+    def cache_clock(fmt):
+        # A standalone tactical revision already includes the native document hash.
+        # Only its companion needs to add that pin to the ordinary replay recipe.
+        if fmt == "tactics" and job.get("tactical_native_sha256"):
+            pinned = ".".join(filter(None, (recipe, job["tactical_native_sha256"])))
+            return [clock[0], pinned, *clock[2:]]
+        return clock
+
     def inputs(fmt):
         if fmt == "tactics":
             return [tactics.SCHEMA, "tactics2", evidence, job["tactical"]]
         return job["score_evidence"] if fmt == "score" else evidence if fmt == "situations" else None
     exact = {fmt: "games/products/" + fingerprint([fmt, source_hash, source["size_bytes"],
-             source["manifest_sha256"], clock, inputs(fmt)])
+             source["manifest_sha256"], cache_clock(fmt), inputs(fmt)])
              for fmt in formats}
-    products = {}
     started = time.perf_counter()
     with ThreadPoolExecutor(max_workers=8) as pool:
         for fmt, cached in zip(formats, pool.map(lambda k: cache.read(k, 2 << 20), exact.values()), strict=True):
@@ -234,7 +246,7 @@ def game_products(job, directory, formats):
             0, source["size_bytes"], source_hash)
         # Reservoir priorities depend on the container hash. Reuse only the
         # unseeded native visits when a reparse changes the surrounding match.
-        native_keys = {fmt: "games/host/" + fingerprint([fmt, host_hash, size, clock,
+        native_keys = {fmt: "games/host/" + fingerprint([fmt, host_hash, size, cache_clock(fmt),
                        inputs(fmt)]) for fmt in pending}
         documents = {}
         missing = []
@@ -400,11 +412,15 @@ def handler(event, context):
     if event.get("tactics_only"):
         restricted = "tactics"
     target = {key: event[key] for key in ("game_id", "map_id") if event.get(key)}
-    while count < 16 and context.get_remaining_time_in_millis() > 270000:
+    # A game can finish several independently leased formats in one decode.
+    # Rotate and budget by claims so larger groups do not skip a turn or stall a batch.
+    for index in range(16):
+        if context.get_remaining_time_in_millis() <= 270000:
+            break
         if restricted:
             job = command("claim", representation=restricted, **target)["job"]
         else:
-            preferred = ("paths", "field", "situations")[count % 3]
+            preferred = ("paths", "field", "situations")[index % 3]
             job = command("claim_any", representation=preferred, include_situations=True,
                           group_game_formats=True, include_score=True, include_tactics=True)["job"]
         if not job:

@@ -32,6 +32,56 @@ def descriptor(raw, rows):
 
 
 class IncrementalMovementTests(unittest.TestCase):
+    def test_tactical_companion_reuses_standalone_cache_and_missing_evidence_keeps_field(self):
+        source = dict(format="viewer", bucket="test", key="views/game", size_bytes=123,
+                      version=None, playback=None, start=0, end=100, tick_count=100,
+                      manifest_sha256=None)
+        digest = "a" * 64
+        env = dict(UPLOADS_BUCKET_NAME="test", VIEWER_PREFIX="views")
+        with patch.dict(os.environ, env), patch.object(worker, "Cache") as cache:
+            read = cache.return_value.read
+            read.return_value = b'{"games":1,"observed":1}'
+            for base in ("b"*64, "b"*64 + ".recipe"):
+                job = dict(source=source, revision=base, tactical={"rate": 30})
+                worker.game_products(dict(job, revision=base+"."+digest+".tactics2"), "", ["tactics"])
+                tactical_key = read.call_args
+                worker.game_products(job, "", ["field"])
+                field_key = read.call_args
+                self.assertNotEqual(field_key, tactical_key)
+                grouped = dict(job, tactical_native_sha256=digest)
+                read.reset_mock()
+                products = worker.game_products(grouped, "", ["field", "tactics"])
+                self.assertEqual(set(products), {"field", "tactics"})
+                read.assert_has_calls([field_key, tactical_key], any_order=True)
+                read.reset_mock()
+                products = worker.game_products(dict(grouped, tactical=None), "", ["field", "tactics"])
+                self.assertEqual(products["field"]["observed"], 1)
+                self.assertEqual(products["tactics"]["observed"], 0)
+                self.assertEqual(read.call_args_list, [field_key])
+
+    def test_scheduled_poll_rotates_once_per_game_with_independent_tactical_completion(self):
+        ctx = Mock()
+        ctx.get_remaining_time_in_millis.return_value = 350000
+        names = ["paths", "field", "situations", "score", "tactics"]
+        job = {"kind": "game", "lease": "paths", "representation": "paths", "companions": [
+            {"lease": name, "representation": name} for name in names[1:]]}
+        claims, completed = [], []
+
+        def command(op, **kwargs):
+            if op == "claim_any":
+                claims.append(kwargs["representation"])
+                return {"job": job if len(claims) <= 5 else None}
+            self.assertEqual(op, "complete")
+            completed.append((kwargs["lease"], kwargs.get("representation")))
+
+        with patch.object(worker, "command", side_effect=command), patch.object(
+            worker, "game_products", return_value=dict.fromkeys(names, {})
+        ) as products:
+            self.assertEqual(worker.handler({}, ctx), {"processed": 25})
+        self.assertEqual(claims, ["paths", "field", "situations"]*2)
+        self.assertEqual(products.call_count, 5)
+        self.assertEqual(completed.count(("tactics", "tactics")), 5)
+
     def test_combined_recording_pass_matches_both_original_entry_points(self):
         binary = str(Path(worker.__file__).with_name("movement_field"))
         for rate in (30, 120):
