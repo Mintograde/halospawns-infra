@@ -30,6 +30,7 @@ def archive_package(directory):
             "worker.py": SOURCE / "worker.py",
             "score_timeline.py": SOURCE / "score_timeline.py",
             "situation_windows.py": SOURCE / "situation_windows.py",
+            "tactics.py": SOURCE / "tactics.py",
             "movement_paths.py": SOURCE / "movement_paths.py",
             "movement_cache.py": SOURCE / "movement_cache.py",
             "movement_rollup.py": SOURCE / "movement_rollup.py",

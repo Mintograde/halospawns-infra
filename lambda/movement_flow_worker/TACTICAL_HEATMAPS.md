@@ -1,0 +1,76 @@
+# Tactical heatmaps for game and map details
+
+The implementation spans the movement worker, API and Svelte site. Its public data consists of derived observations from the selected host world and selected native statistics. See [the heatmap backlog](../../docs/HEATMAP_BACKLOG.md) for proposed follow-up work.
+
+## Reading the views
+
+Use the Analysis selector on a game or map. Hover for a temporary selection. Click or tap to lock, select the same position again to unlock, or use the unlock button or Escape. Arrow keys move between populated cells. On game details, a locked selection offers links to a paused replay with a two-second lead-in and a known player perspective. Map views omit individual game references and player slots.
+
+The controls use the existing floor plans and registered top-down and isometric projections when available. Points use the original replay x, y and elevation. Projection happens in the client. A radius is measured in the selected projection and on the selected floor. Nearby points can overlap in a collapsed view. The legend scales counts to the visible maximum and percentages to 100%. Empty cells have no evidence. A colored zero represents known observations.
+
+### Spawn survival
+
+Each observation is a new life at the recorded spawn point. It needs a preceding life and an intervening death, so opening lives do not participate. Require a stable roster, a known point and a reconciled sequence of deaths and births. The point comes from the selected spawn index, independent of subsequent player movement.
+
+- Damage in two seconds uses the first positive vitality damage received increment. This may include friendly and self damage. First damage dealt uses the native damage dealt counter. First-event averages are conditional on that event occurring.
+- Death windows of 3, 5 and 10 seconds include the boundary. A match ending before a window closes contributes only resolved outcomes. A death journal with incomplete coverage cannot establish the life outcomes.
+- Lifespan and kills per life use lives ending in a recorded death. A life still underway can already have a confirmed kill. A life with no kill yet remains unknown at the cut.
+- Weapon and damage series use the recorded source rate. The selected host playback can have a coarser stride. The worker preserves the original clock for event links.
+
+### Teammate positioning
+
+Group by each living teammate's position when another player respawned. Require the same body and continuous world across the preceding tick and the respawn tick. The newborn must match the recorded body. A simultaneous team respawn supplies no already-living teammate. Coarse host sampling cannot establish the exact tick.
+
+The outcome belongs to the player who respawned. A filter for a particular player selects the living teammate. A respawn in a larger team can yield several observations. Separation uses 3D distance. The most common spawn share is the fraction of observations reaching the modal destination. Numbered markers identify the top six destinations. The existing API spawn analysis rule classifies random randoms. Missing evidence stays unknown. An association with a teammate location cannot establish causality.
+
+### Threats
+
+Incoming queries select victim positions and show where the credited killers were. Outgoing queries select killer positions and show the victims. Player, team and result filters follow the selected side. The weapon filter uses the recorded kill credit. Positions are simultaneous observations at death, so delayed weapons can put the attacker far from the original shot. Both endpoints are required. Faint dots keep the source distribution visible during a hover or lock.
+
+### Powerups and rockets
+
+A cycle requires a new world object at an active pad, a matching item tag, the selected game's timer and a continuous host clock or the opening tick. Use the approved map revision and the item period override when present. Missing pad evidence leaves recorded pickups available. The time control runs from 15 seconds before to 15 seconds after the observed appearance. The worker samples routes once per second from the most recent observation within half a second. Paths break at gaps, new lives and jumps over eight world units.
+
+- Camo and overshield pickups use native counter increments. Launcher acquisition follows inventory object changes within a life, including picking up a dropped launcher. A launcher in the initial loadout is excluded. A death carrying rockets uses inventory immediately before death, regardless of ammo.
+- Successful approaches and exit routes use the actual pickup. A failed approach is a death within three units of a pad between five seconds before and ten seconds after a cycle. The player must have moved over one unit closer during the preceding five seconds without a recorded pickup of that item in the cycle. This is an inference about movement. Player intent is unknown.
+- Active kills require positive camo amount or shields above normal on the preceding frame. This measures visible camo strength or excess shields at kill time. Deaths around item spawn use the nearest observed cycle of the same item and count each death once per item within the window.
+
+### Grenades
+
+The host reader tracks released frag and plasma projectiles by object identity. It samples flight at 10 Hz plus the final observed position. The first position is a release estimate. A disappearing projectile provides a possible blast position. A cut-off flight retains its origin without a blast. Data gaps and implausible jumps invalidate continuous tracks. Attached plasma uses a parent-relative position estimate.
+
+- Confirmed kills use native grenade weapon credit at the victim's location and remain visible even with no resolvable throw. A unique matching blast with the same thrower and type can associate a kill with a throw.
+- Estimated damage uses the victim's same-tick vitality loss for a credited lethal hit. Other increments require a single candidate blast within 3.5 units and one 30 Hz frame in either direction, plus recorded opponent grenade damage for that pair and type somewhere in the match. Concurrent hits and indirect damage can affect this estimate. Do not use these estimates as official player totals.
+- Likely successful throws count throws with at least one associated hit or kill. Picking a destination filters the recorded paths that terminate near it. Possible nade tricks require an item to begin moving at least one unit per second near one blast. The orange path follows the same camo, overshield, rocket or sniper object for up to two seconds while it keeps moving. Timing alone cannot prove that the grenade moved the item.
+
+## Delivery and invalidation
+
+The API adds anonymous-session-readable GET routes at `/v1/games/{id}/heatmap/tactics` and `/v1/maps/{id}/heatmap/tactics`. The required `layer` is `spawns`, `threats`, `items` or `grenades`. Both spawn views derive from `spawns`. The site uses `eligibility=public_stats` or `eligibility=leaderboards` for map requests. Existing movement and activity endpoints remain compatible.
+
+The movement worker requests the additional representation through the authenticated movement callback. A game build requires the selected viewer, matching replay and map evidence and a native statistics digest. A missing match returns unavailable evidence. A scope build uses the normal eligible roster and the winner of each game. Tied or unknown results cannot enter a winner or loser selection. Old builds stay addressable by revision. The `.tactics1` suffix and selected native digest isolate the game revision. The migration adds a trigger and function to queue map invalidations for statistics-only changes. It adds no tables, indexes or access policies.
+
+The API returns one signed asset descriptor for the requested layer, coverage counts and registered backgrounds. The site checks length, SHA-256, schema and coordinate bounds before displaying it. Filter and pointer changes run locally. The client cancels stale requests. Large map layers use deterministic reservoir sampling, capped at 90,000 spawns, 100,000 threats, 14,000 item records and 24,000 grenade records. A 28 MiB JSON budget can reduce a sample further. The viewer reports the source and sample sizes before filtering and draws at most 160 paths at once. A large sampled layer describes the sample. Do not extrapolate the displayed totals to the entire map.
+
+## Rollout and verification
+
+1. Apply the API repository migration `supabase/migrations/20261219020000_tactical_heatmaps.sql` to the intended environment. Release the compatible API reader and callback first.
+2. Publish the movement worker through its existing release path. Its scheduled claims discover missing game and map products. A targeted invocation can use `tactics_only` with a game or map ID. No H1 film reparse or replay rewrite is required.
+3. Verify the new products, coverage, signed asset reads, aggregate membership and backlog before enabling the site build. Pending or unsupported recordings have explicit states.
+4. On rollback, revert the site and worker before removing support for the callback. Retain the additive migration and old product generations.
+
+Local checks used a saved 30 Hz Chill Out 2v2. It yielded 93 respawns, 12 damaged within two seconds, 10 deaths within five seconds out of 92 resolved windows, 71 living teammate observations, 92 paired kills, 28 item appearances, 232 tracked grenade releases and 12 credited grenade kills. These numbers describe one recording. Both rates are covered by synthetic tests. The browser checks used a fixture for game details and a one-game map. The migration was exercised on isolated PostgreSQL only.
+
+## Local change and check record
+
+| Project | Files and validation |
+| --- | --- |
+| Infra | The movement worker adds `native/tactics.rs` and `tactics.py`, with integration in `native/movement_field.rs`, `native/movement_viewer.rs`, `worker.py`, `Dockerfile` and `scripts/publish-movement-worker.py`. Tests are in `tests/test_tactics.py`, `tests/test_movement.py` and the native module. The roadmap is in `docs/HEATMAP_BACKLOG.md`. |
+| API | `repositories/tactical_heatmaps.py` selects the evidence. The existing movement repository, schema and service, `routes/heatmaps.py` and `openapi.py` handle the new build and read contracts. The migration above and the tactical unit and PostgreSQL tests cover replacement and delivery. |
+| Svelte | `HeatmapAnalyticsPanel.svelte` mounts `TacticalHeatmap.svelte` and `TacticalSurface.svelte`. The new `tacticalMetrics.js` and `tacticalCanvas.js` handle selection and display. Shared delivery uses `catalogApi.js` and `tacticalHeatmap.js`. Tests cover the component, measurements and delivery. The architecture note is in `SVELTE5_AUDIT.md`. |
+
+The following local checks passed on the implementation.
+
+- Native `cargo test --locked --bin movement_field` in the worker source layout passed 21 tests. The packaged `python -m unittest discover -s lambda/movement_flow_worker/tests` passed 33 tests. Docker reported no space before the release image could build. A temporary WSL Rust 1.96 build and the package archive helper validated the Linux binary on Python 3.12. The Docker release build remains unverified.
+- With `HALOSPAWNS_TEST_POSTGRES=1`, `python -m pytest tests/unit/test_movement_flow.py tests/unit/test_heatmap_routes.py tests/unit/test_tactical_heatmaps.py tests/integration/test_movement_flow_postgres.py tests/integration/test_tactical_heatmaps_postgres.py` passed 41 tests. Ruff passed on the API changes. The isolated `scripts/build-lambda.ps1 -SkipDependencyInstall` source package passed its ZIP check. CI still supplies dependencies and the release wheel.
+- `pnpm --filter @halospawns/site test` passed 1,240 tests. `pnpm --filter @halospawns/viewer test` passed 2,353 tests and skipped the optional external Beta 6 replay test because `H1_MATCH_REPLAY` was unset. `pnpm build:site` and `pnpm build` passed with existing bundle and Svelte warnings. Desktop and mobile checks used the real component with local data, floor assets and simulated screenshot responses.
+- `.\scripts\plan.ps1 dev map-processing` showed no changes. `.\scripts\plan.ps1 dev` showed no resource actions across six components. The API Lambda version output would refresh from 432 to 438. No apply, publication or live database write ran.

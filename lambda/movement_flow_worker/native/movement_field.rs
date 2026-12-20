@@ -11,6 +11,7 @@ mod viewer {
     include!("../viewer.rs");
     include!("../movement_viewer.rs");
     include!("../movement_situations.rs");
+    include!("../tactics.rs");
 }
 #[path = "../movement_paths.rs"]
 mod movement_paths;
@@ -34,6 +35,7 @@ struct Point {
 }
 
 struct Field {
+    tactics: Option<viewer::Tactics>,
     score: Option<score_timeline::ScoreTimeline>,
     collect_cells: bool,
     situations: Option<viewer::Situations>,
@@ -55,6 +57,7 @@ impl Field {
             return Err("invalid movement clock".into());
         }
         Ok(Self {
+            tactics: None,
             score: None,
             collect_cells: true,
             situations: None,
@@ -387,6 +390,12 @@ fn run() -> Result<()> {
         return Err("expected format, file, clock and frame bounds".into());
     };
     let mut field = Field::new(rate.parse()?, start.parse()?, end.parse()?)?;
+    if let Some(dir) = &batch && dir.join("tactics").is_file() {
+        if format != "viewer" {
+            return Err("Tactical layers require a host world".into());
+        }
+        field.tactics = Some(viewer::Tactics::new(File::open(dir.join("tactics"))?, field.rate)?);
+    }
     if let Some(dir) = &batch && dir.join("score").is_file() {
         let config: serde_json::Value = serde_json::from_reader(File::open(dir.join("score"))?)?;
         field.score = Some(score_timeline::ScoreTimeline::new(field.rate,
@@ -433,6 +442,9 @@ fn run() -> Result<()> {
     }
     if let (Some(score), Some(dir)) = (&field.score, &batch) {
         serde_json::to_writer(File::create(dir.join("score.json"))?, score)?;
+    }
+    if let (Some(tactics), Some(dir)) = (field.tactics, &batch) {
+        tactics.write(std::io::BufWriter::new(File::create(dir.join("tactics.json"))?))?;
     }
     if let Some(situations) = field.situations {
         if let Some(dir) = &batch {

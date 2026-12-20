@@ -8,6 +8,7 @@ COPY lambda/movement_flow_worker/native/movement_field.rs native/src/bin/
 COPY lambda/movement_flow_worker/native/movement_viewer.rs native/src/
 COPY lambda/movement_flow_worker/native/movement_paths.rs native/src/
 COPY lambda/movement_flow_worker/native/movement_situations.rs native/src/
+COPY lambda/movement_flow_worker/native/tactics.rs native/src/
 COPY lambda/movement_flow_worker/native/movement_rollup.rs native/src/
 COPY lambda/movement_flow_worker/native/score_timeline.rs native/src/
 ENV RUSTFLAGS="-C target-feature=+crt-static"

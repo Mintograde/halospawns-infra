@@ -163,6 +163,11 @@ pub(super) fn movement_world(
                 }
                 score.observe(field.frames, clock.map(|v| v as i64), ended, values);
             }
+            if let Some(tactics) = field.tactics.as_mut()
+                && field.frames >= field.start && field.frames <= field.end && !field.ended {
+                tactics.observe(&tick, field.frames, clock)?;
+                field.ended |= ended;
+            }
             if let Some(situations) = field.situations.as_mut() {
                 field.ended |= ended;
                 if field.frames >= field.start && field.frames < field.end && !field.ended {

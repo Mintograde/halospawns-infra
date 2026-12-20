@@ -28,6 +28,7 @@ import movement_paths
 import movement_rollup
 from movement_cache import Cache, fingerprint
 import situation_windows
+import tactics
 
 S3 = boto3.client("s3", config=Config(max_pool_connections=32))
 PREFIX = "heatmaps/precomputed/v1/movement/views/"
@@ -193,7 +194,7 @@ def game_products(job, directory, formats):
     options = {"Bucket": bucket, "Key": source["key"]}
     if source["version"]:
         options["VersionId"] = source["version"]
-    source_revision = job["revision"].removesuffix(".paths1").removesuffix(".situations1").removesuffix(".score1")
+    source_revision = job["revision"].removesuffix(".paths1").removesuffix(".situations1").removesuffix(".score1").removesuffix(".tactics1")
     source_hash, _, recipe = source_revision.partition(".")
     require(HASH.fullmatch(source_hash), "invalid source hash")
     playback = source["playback"] or {"tick_rate": 30, "source_tick_rate": 30}
@@ -202,12 +203,18 @@ def game_products(job, directory, formats):
     stride = source_rate // rate
     start = (int(source["start"] or 0) + stride-1) // stride
     end = (int(source["end"]) + stride-1) // stride if source["end"] is not None else 540001
+    if "tactics" in formats:
+        if not job.get("tactical"):
+            return {"tactics": tactics.game_product({}, None, stride, False, publish)}
+        require(source_rate == job["tactical"]["rate"], "tactical clock")
     clock = [source["format"], recipe, rate, stride, start, end, source["tick_count"] or 0]
     pinned_map = job.get("map_source") or {}
     evidence = [pinned_map.get("sha256"), pinned_map.get("size_bytes"), job.get("item_period"),
                 job.get("births")]
     cache = Cache(S3)
     def inputs(fmt):
+        if fmt == "tactics":
+            return [tactics.SCHEMA, evidence, job["tactical"]]
         return job["score_evidence"] if fmt == "score" else evidence if fmt == "situations" else None
     exact = {fmt: "games/products/" + fingerprint([fmt, source_hash, source["size_bytes"],
              source["manifest_sha256"], clock, inputs(fmt)])
@@ -244,7 +251,13 @@ def game_products(job, directory, formats):
             with path.open("wb") as output:
                 require(read_source(options, offset, size, output) == host_hash, "source hash mismatch")
             for fmt in missing:
-                if fmt == "situations":
+                if fmt == "tactics":
+                    config = situation_windows.map_config(job, stride, cache)
+                    (root / fmt).write_text(json.dumps({
+                        "ticks": tactics.evidence_ticks(job["tactical"], stride),
+                        "pads": config["pads"],
+                    }))
+                elif fmt == "situations":
                     (root / "situation-inputs.json").write_text(json.dumps(
                         situation_windows.map_config(job, stride, cache)), encoding="utf8")
                 elif fmt == "score":
@@ -262,7 +275,10 @@ def game_products(job, directory, formats):
         for fmt, raw in documents.items():
             require(len(raw) <= 64 << 20, "game field output limit")
             slots = json.loads(raw)
-            if fmt == "score":
+            if fmt == "tactics":
+                products[fmt] = tactics.game_product(slots, job["tactical"], stride,
+                                                    bool(pinned_map), publish)
+            elif fmt == "score":
                 products[fmt] = score_timeline.score_product(slots, job["score_evidence"])
             elif fmt == "situations":
                 products[fmt] = situation_windows.game_product(slots, source_hash, publish)
@@ -380,6 +396,8 @@ def streaming_scope(lease, representation):
 def handler(event, context):
     count = 0
     restricted = "score" if event.get("score_only") else "situations" if event.get("situations_only") else None
+    if event.get("tactics_only"):
+        restricted = "tactics"
     target = {key: event[key] for key in ("game_id", "map_id") if event.get(key)}
     while count < 16 and context.get_remaining_time_in_millis() > 270000:
         if restricted:
@@ -387,13 +405,15 @@ def handler(event, context):
         else:
             preferred = ("paths", "field", "situations")[count % 3]
             job = command("claim_any", representation=preferred, include_situations=True,
-                          group_game_formats=True, include_score=True)["job"]
+                          group_game_formats=True, include_score=True, include_tactics=True)["job"]
         if not job:
             break
         fmt = job.get("representation", "field")
         leases = {fmt: job["lease"], **{c["representation"]: c["lease"] for c in job.get("companions", [])}}
         try:
-            if job["kind"] == "scope" and job.get("scope_id"):
+            if job["kind"] == "scope" and fmt == "tactics":
+                products = {fmt: tactics.scope_product(job["lease"], command, read_field, publish)}
+            elif job["kind"] == "scope" and job.get("scope_id"):
                 products = {fmt: movement_rollup.cached_scope(job, command, S3, read_blob,
                                                               publish_bytes, streaming_scope)}
             elif job["kind"] == "scope":
@@ -417,7 +437,7 @@ def handler(event, context):
             for name, product in products.items():
                 if product is not None:
                     command("complete", lease=leases[name], product=product,
-                            **({"representation": name} if name in ("situations", "score") else {}))
+                            **({"representation": name} if name in ("situations", "score", "tactics") else {}))
                 del leases[name]
                 count += 1
             if leases:
