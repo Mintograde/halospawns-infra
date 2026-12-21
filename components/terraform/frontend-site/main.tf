@@ -24,6 +24,17 @@ module "delegated_zone" {
   tags      = var.tags
 }
 
+# PostHog terminates TLS for this hostname independently of the site distribution.
+resource "aws_route53_record" "posthog_proxy" {
+  count = var.dns.posthog_proxy == null ? 0 : 1
+
+  zone_id = local.site_hosted_zone_id
+  name    = "${var.dns.posthog_proxy.label}.${var.dns.domain_name}"
+  type    = "CNAME"
+  ttl     = 300
+  records = [var.dns.posthog_proxy.target]
+}
+
 module "basic_auth_edge" {
   count = var.access.basic_auth.create_edge_lambda ? 1 : 0
 

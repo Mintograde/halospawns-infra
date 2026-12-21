@@ -40,6 +40,9 @@ components:
             name: dev.halospawns.com
           certificate:
             create: true
+          posthog_proxy:
+            label: e
+            target: 6c5ff1851c4a286f930a.cf-prod-us-proxy.proxyhog.com.
         access:
           mode: public
           basic_auth:

@@ -47,6 +47,10 @@ variable "dns" {
       create = optional(bool, false)
       arn    = optional(string)
     }), {})
+    posthog_proxy = optional(object({
+      label  = string
+      target = string
+    }))
   })
   default = {}
 
@@ -63,6 +67,15 @@ variable "dns" {
   validation {
     condition     = !var.dns.hosted_zone.create || (var.dns.hosted_zone.id == null && var.dns.hosted_zone.key == null)
     error_message = "A managed hosted zone cannot also use dns.hosted_zone.id or dns.hosted_zone.key."
+  }
+
+  validation {
+    condition = var.dns.posthog_proxy == null ? true : (
+      var.dns.domain_name != null &&
+      can(regex("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", var.dns.posthog_proxy.label)) &&
+      can(regex("^[a-z0-9-]+[.](cf-prod-us-proxy[.]proxyhog|proxy-us[.]posthog)[.]com[.]?$", var.dns.posthog_proxy.target))
+    )
+    error_message = "The managed proxy requires a site domain, a single DNS label and a US PostHog CNAME target."
   }
 }
 
