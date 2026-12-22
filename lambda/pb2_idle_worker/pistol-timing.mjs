@@ -1,0 +1,120 @@
+// Durations are integer 120 Hz ticks, including films recorded at 30 Hz.
+// The error accumulator is in 1/120ths of the standard pistol's range.
+// The engine uses the current error for the shot BEFORE updating this tick.
+const add = (hist, key) => { hist[key] = (hist[key] ?? 0) + 1; };
+
+export function controller(pad, mode, hz, poll) {
+  const n = pad.count, period = hz / poll, step = 120 / hz;
+  const pressure = new Uint8Array(n+1), down = new Uint8Array(n+1);
+  const active = new Uint8Array(n+1), error = new Int16Array(n+1).fill(-1);
+  const press = new Int32Array(n+1);
+  let threshold = 0, start = 0, pending = 0, held = 0, lower = 0, upper = 120;
+  for (let t=1; t<=n; t++) {
+    const at = (t-1)*14, p = pad.samples[at+3];
+    if (pad.samples[at+12] !== 1 || pad.samples[at+13] & 1) {
+      threshold = start = pending = held = lower = 0;
+      upper = 120;
+      continue;
+    }
+    pressure[t] = p;
+    active[t] = 1;
+    const hit = p > (mode === 'xbox' ? threshold : mode === 'cea' ? 30 : 0);
+    if (mode === 'xbox') threshold = hit ? Math.max(threshold, p-32) : Math.min(threshold, p+64);
+    if (hit && !start) start = pending = t;
+    if (!hit) start = 0;
+    // PAD3 stores the delivered sample. Polling and the short-press latch
+    // happen before the input delay ring on the originating client.
+    if ((t-pad.pipeline_ticks) % period === 0) {
+      held = start || pending;
+      pending = 0;
+    }
+    press[t] = start;
+    down[t] = Number(held !== 0);
+    if (upper === lower) error[t] = upper;
+    const delta = step * (held ? 2 : -5);
+    lower = Math.max(0, Math.min(120, lower+delta));
+    upper = Math.max(0, Math.min(120, upper+delta));
+  }
+  return {pressure, down, active, press, error, step};
+}
+
+// The gap ends at the next registered press, even if the weapon cooldown
+// delays the round. A new press can add error again before the bullet leaves.
+export function releaseMargin(state, a, b) {
+  const {down, error, active, step} = state;
+  if (!down[a] || !down[b] || error[a] < 0) return null;
+  let lift = b, next = b;
+  for (let i=a+1; i<=b; i++) {
+    if (!active[i]) return null;
+    if (down[i-1] && !down[i]) {
+      if (lift !== b) return null; // Multiple release cycles between these rounds.
+      lift = i;
+    }
+    if (!down[i-1] && down[i]) next = i;
+  }
+  const gap = (next-lift)*step;
+  const needed = Math.ceil(error[lift]/(5*step))*step;
+  return {gap, margin:gap-needed, held:lift === b};
+}
+
+export function measurePistol(pad, mode, hz, poll, rule, shots) {
+  if (!shots.length) return null;
+  const state = controller(pad, mode, hz, poll);
+  const {pressure, down, active, press, step} = state;
+  const hold = {}, pace = {}, margin = {}, gap = {};
+  let prior = 0, maxed = 0, held = 0, rebuilt = 0, rapid = 0, aligned = 0;
+  const runs = [];
+  let run = [];
+  for (let j=0; j<shots.length; j++) {
+    const b = shots[j], a = shots[j-1];
+    if (b < 1 || b > pad.count || (j && b <= a)) return null;
+    if (down[b]) aligned++;
+    // Count complete physical presses once under the recorded rule, even
+    // when a continuous hold fired several rounds.
+    const start = press[b];
+    if (start && start !== prior && active[start-1] && down[b]) {
+      let end = b, max = false;
+      while (end <= pad.count && press[end] === start) end++;
+      if (active[end]) {
+        for (let t=start; t<end; t++) if (pressure[t] === 255) max = true;
+        add(hold, Math.min(60, (end-start)*step));
+        if (max) maxed++;
+      }
+      prior = start;
+    }
+    if (!j) continue;
+    const ticks = (b-a)*step;
+    add(pace, Math.min(ticks, 109));
+    if (ticks < 36 || ticks > 54) { run = []; continue; }
+    rapid++;
+    const pair = releaseMargin(state, a, b);
+    if (!pair) { run = []; continue; }
+    add(gap, pair.gap);
+    if (rule !== 'hardcore') {
+      add(margin, pair.margin);
+      if (pair.held) held++;
+      if (pair.margin >= 0 && state.error[b] > 0) rebuilt++;
+    }
+    if (!run.length || run.length === 6) { run = [a]; runs.push(run); }
+    run.push(b);
+  }
+  if (aligned < shots.length * .95) return null;
+  // Keep a short real example, preferring long bursts near the game's
+  // typical time off. No configuration, other controls or input IDs leave here.
+  const mean = Object.entries(gap).reduce((s,[t,n]) => s+Number(t)*n,0) /
+    Math.max(1,Object.values(gap).reduce((x,y)=>x+y,0));
+  let burst = null, best = Infinity;
+  for (const times of runs) {
+    const first = times[0], last = times.at(-1);
+    const left = Math.max(1, first-12/step), right = Math.min(pad.count+1, last+32/step);
+    if (active.subarray(left,right).includes(0)) continue;
+    let off = 0;
+    for (let i=first; i<last; i++) off += (1-down[i])*step;
+    const score = (6-times.length)*100 + Math.abs(off/(times.length-1)-mean);
+    if (score >= best) continue;
+    best = score;
+    burst = {start:left, shots:times.map(t=>t-left),
+      pressure:[...pressure.subarray(left,right)], down:[...down.subarray(left,right)].join('')};
+  }
+  return {mode, hz, poll, rule, rounds:shots.length, hold, maxed, pace, rapid, gap, margin, held, rebuilt, burst};
+}

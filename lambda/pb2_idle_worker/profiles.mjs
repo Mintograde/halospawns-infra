@@ -14,6 +14,7 @@ export function readSettings(bytes) {
   const allowed = {
     lobby: /^seat[1-4]_profile$/,
     video: /^firing_input_polling$/,
+    tuning: /^pistol_spread$/,
     profile: /^(stick_behavior|aim_style|sensitivity|mcc_horizontal_sensitivity|mcc_vertical_sensitivity|mouse_sensitivity|input_delay_ms|invert|mouse_invert|look_dz|move_dz)$/
   };
   const sections = new Map();
@@ -65,10 +66,11 @@ export function seatSamples(pad, seat) {
   return {controller, mouse};
 }
 
-export async function inputProfiles(job, read) {
+export async function inputProfiles(job, read, inspectClient = null) {
   const rows = [];
   const roster = new Map(job.roster.map(p => [p.slot, p.name]));
-  async function recording(base, size, boundSlot, role) {
+  async function recording(base, size, boundSlot, role, account = null) {
+    if (inspectClient && role !== 'client') return;
     assert.ok(size >= 448 && base >= 0 && base + size <= job.film.size_bytes);
     const h = await read(base,Math.min(size,536));
     assert.equal(word(h,0),0x314d4c46);
@@ -124,6 +126,13 @@ export async function inputProfiles(job, read) {
       settingsRow.pipeline_ticks = pad.pipeline_ticks;
       if (!copy && /^[\w .:+()/\-]{1,63}$/.test(build)) settingsRow.build = build;
       const fullPad = pad.first_update === word(h,40) && pad.count === word(h,44);
+      if (inspectClient) {
+        if (job.stable && fullPad && !copy && counts.controller && pad.seats === 1) {
+          const row = await inspectClient({base, size, h, slot, pad, settings, account});
+          if (row) rows.push({slot, name:roster.get(slot), ...row});
+        }
+        continue;
+      }
       const style = job.stable && fullPad ? measureInputStyle(pad,seat,word(h,12),counts) : null;
       rows.push({slot, name:roster.get(slot), ...counts, profile:settingsRow,
         recording:copy ? 'copied_host' : role, ...(style ? {style} : {})});
@@ -144,7 +153,9 @@ export async function inputProfiles(job, read) {
     for (let i=0;i<count;i++) {
       const offset = i*stride, slot=word(parts,offset), start=word(parts,offset+4), length=word(parts,offset+8);
       assert.ok(slot < 16 && start >= 536 + word(header,516) && start+length <= at);
-      await recording(start,length,slot,'client');
+      await recording(start,length,slot,'client',{
+        at:word(parts,offset+12), length:word(parts,offset+16), end:at
+      });
     }
   }
   return rows;

@@ -8,6 +8,7 @@ import {auditWeapons} from './lambda/pb2_idle_worker/weapons.mjs';
 import {auditSniper} from './lambda/pb2_idle_worker/sniper-accuracy.mjs';
 import {auditMatchEnd} from './lambda/pb2_idle_worker/match-end.mjs';
 import {auditJoins} from './lambda/pb2_idle_worker/joins.mjs';
+import {auditPistol} from './lambda/pb2_idle_worker/pistol.mjs';
 
 const s3 = new S3Client(), service = new LambdaClient();
 async function control(schema, operation, fields = {}) {
@@ -56,6 +57,9 @@ async function run(context, schema, inspect, deadline, batchSize) {
 }
 
 export async function handler(event,context) {
+  const checkPistol = deadline => run(context,'halospawns.pb2Pistol.v1',
+    job => auditPistol(job,reader(job.film),reader(job.map)),deadline,2);
+  if (event?.task === 'pistol') return checkPistol(65000);
   // Give new game outcomes a turn even when input audits have a backlog.
   const checkEnds = deadline => run(context,'halospawns.h1FilmMatchEnd.v1',
     job => auditMatchEnd(job,reader(job.film)),deadline,4);
@@ -105,5 +109,14 @@ export async function handler(event,context) {
       job => audit(job,reader(job.film),reader(job.viewer),decodeReplayDeltaChunk),90000,4);
   const inputs = await run(context,'halospawns.pb2PlayerInputs.v2',
     job => inputProfiles(job,reader(job.film)),60000,4);
-  return {...idle,inputs,ends,joins,sniper,weapons};
+  let pistol = {checked:0,failures:0};
+  if (event?.task !== 'inputs') {
+    try {
+      pistol = await checkPistol(65000);
+    } catch (error) {
+      console.error('Pistol audit control failed',error.name,error.message);
+      pistol.failures++;
+    }
+  }
+  return {...idle,inputs,ends,joins,sniper,weapons,pistol};
 }

@@ -12,7 +12,7 @@ from node_worker_release import ROOT, package as package_worker, publish
 def package(*, retained=None):
     worker = ROOT / "lambda/pb2_idle_worker"
     modules = ["audit.mjs", "profiles.mjs", "match-end.mjs", "joins.mjs",
-               "sniper-accuracy.mjs", "weapons.mjs"]
+               "sniper-accuracy.mjs", "weapons.mjs", "pistol.mjs"]
     result = io.BytesIO(package_worker(worker, modules))
     built = Path(os.getenv("H1_WEAPON_ENGINES", ROOT / ".build/weapon-auto/engines"))
     pins = json.loads((worker / "replay/engines.json").read_text(encoding="utf-8"))
@@ -38,6 +38,11 @@ def package(*, retained=None):
             if entry.filename != "index.mjs" and not entry.filename.startswith("weapon/"):
                 merged.writestr(entry, base.read(entry))
         index = weapons.read("index.mjs")
+        pistol = b"./lambda/pb2_idle_worker/pistol.mjs"
+        if "pistol/" + pistol[2:].decode() in base.namelist():
+            index = index.replace(pistol, b"./pistol/" + pistol[2:])
+        else:
+            index = index.replace(pistol, b"./weapon/" + pistol[2:])
         root = b"./lambda/pb2_idle_worker/weapons.mjs"
         assert index.count(root) == 1
         merged.writestr(weapons.getinfo("index.mjs"), index.replace(root, b"./weapon/" + root[2:]))
@@ -49,7 +54,38 @@ def package(*, retained=None):
     return output.getvalue()
 
 
+def pistol_package(retained):
+    """Retain the previous tasks and their exact decoders, including weapon playback."""
+    module = "lambda/pb2_idle_worker/pistol.mjs"
+    data = package_worker(ROOT / "lambda/pb2_idle_worker", ["pistol.mjs"])
+    output = io.BytesIO()
+    with (zipfile.ZipFile(io.BytesIO(retained)) as base,
+          zipfile.ZipFile(io.BytesIO(data)) as candidate,
+          zipfile.ZipFile(output, "w") as archive):
+        for entry in base.infolist():
+            if entry.filename != "index.mjs" and not entry.filename.startswith("pistol/"):
+                archive.writestr(entry, base.read(entry))
+        index = candidate.read("index.mjs")
+        for root, path in [("pistol", module), ("weapon", "lambda/pb2_idle_worker/weapons.mjs")]:
+            source = ("./" + path).encode()
+            if root == "weapon" and "weapon/" + path not in base.namelist():
+                continue
+            assert index.count(source) == 1
+            index = index.replace(source, f"./{root}/{path}".encode())
+        archive.writestr(candidate.getinfo("index.mjs"), index)
+        for entry in candidate.infolist():
+            if entry.filename.startswith("lambda/"):
+                # The pistol path never runs the alias measurement branch.
+                source = base if entry.filename.endswith("/input-style.mjs") else candidate
+                raw = source.read(entry.filename)
+                entry.filename = "pistol/" + entry.filename
+                archive.writestr(entry, raw)
+    return output.getvalue()
+
+
 if __name__ == "__main__":
     previous = os.getenv("PB2_RETAINED_READERS")
-    publish("halospawns-dev-pb2-idle",
+    pistol = os.getenv("PB2_PISTOL_BASE")
+    data = (pistol_package(Path(pistol).read_bytes()) if pistol else
             package(retained=Path(previous).read_bytes() if previous else None))
+    publish("halospawns-dev-pb2-idle", data)

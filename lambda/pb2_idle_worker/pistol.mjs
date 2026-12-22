@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import {inputProfiles} from './profiles.mjs';
+import {scanHostNetwork} from './host-network.mjs';
+import {measurePistol} from './pistol-timing.mjs';
+
+const u = (b, i) => b.readUInt32LE(i);
+const tags = new Map();
+
+export async function standardPistol(ref, read) {
+  if (tags.has(ref.sha256)) return tags.get(ref.sha256);
+  const h = await read(0,32), start = u(h,16), size = u(h,20);
+  if (size < 40 || size > 64*1024*1024 || start+size > ref.size_bytes) return null;
+  const b = await read(start,size), base = u(b,0)-40, count = u(b,12);
+  assert.ok(base > 0 && count <= 65535 && 40+32*count <= size);
+  let id = null;
+  for (let i=40; i<40+32*count; i+=32) {
+    if (u(b,i) !== 0x77656170) continue;
+    const name = u(b,i+16)-base, end = b.indexOf(0,name);
+    if (name < 0 || end < name || end-name > 240 ||
+      b.toString('latin1',name,end).toLowerCase().replaceAll('\\','/') !== 'weapons/pistol/pistol') continue;
+    const block = u(b,i+20)-base+776+500;
+    if (id !== null || block < 0 || block+8 > size || u(b,block) !== 1) return null;
+    const t = u(b,block+4)-base;
+    if (t < 0 || t+276 > size) return null;
+    // Check both the authored times and the compiled per-tick increments.
+    const values = [[4,3.5],[8,3.5],[56,.5],[60,.2],[124,0],[128,Math.PI/90],[256,1/15],[260,1/6]];
+    if (!values.every(([offset,value]) => Math.abs(b.readFloatLE(t+offset)-value) < 1e-6)) return null;
+    id = u(b,i+12);
+  }
+  if (tags.size >= 128) tags.clear();
+  tags.set(ref.sha256,id);
+  return id;
+}
+
+// Read only the diagnostic directory and the uncapped pull table. A pull
+// is recorded even if no contact report exists for the round.
+async function rounds(read, part, tag) {
+  const {base,size,h,slot,account} = part;
+  let at = base+u(h,496), length = u(h,500);
+  if (account?.length) {
+    if (account.at+account.length > account.end) return [];
+    if (account.at < base+size) {
+      // Some host recordings store the player's diagnostic account once
+      // inside the host part and point to it from the original client.
+      const host = await read(536,504);
+      if (u(host,64) !== 504 || u(host,496) < 504 || 536+u(host,496) !== account.at ||
+          u(host,500) !== account.length || account.at+account.length > base) return [];
+    }
+    ({at,length} = account);
+  } else if (at < base+504 || at+length > base+size) return [];
+  if (length < 160) return [];
+  const d = await read(at,160);
+  if (u(d,0) !== 0x3143444c || ![11,12].includes(u(d,4)) ||
+    u(d,20) !== u(d,4)+2 || u(d,8) !== 48+8*u(d,20) ||
+    u(d,28) !== slot || u(d,12)&512 || u(d,124) !== 48) return [];
+  let offset = u(d,8), start;
+  for (let j=0; j<u(d,20); j++) {
+    if (j === 9) start = offset;
+    offset += u(d,48+8*j)*u(d,52+8*j);
+    if (offset > length) return [];
+  }
+  const count = u(d,120);
+  if (offset !== length || !count || count > 540000) return [];
+  const rows = await read(at+start,count*48), times = [];
+  for (let i=0; i<rows.length; i+=48) {
+    if (u(rows,i+8) !== tag || rows[i+42] !== slot || rows[i+45]&2) continue;
+    if (rows[i+40] || rows[i+41] || rows[i+43]) return [];
+    times.push(u(rows,i));
+  }
+  return times;
+}
+
+export async function auditPistol(job, read, readMap) {
+  if (!job.stable || !job.roster.length || !job.map) return [];
+  const tag = await standardPistol(job.map, readMap);
+  if (tag == null) return [];
+  const result = await inputProfiles(job, read, async part => {
+    const {base,size,h,pad,settings,slot} = part;
+    const rate = u(h,12), protocol = u(h,8);
+    if (![9839,9844,9848,9871].includes(protocol) || ![30,120].includes(rate) ||
+        u(h,64) !== 504 || u(h,4) !== 3 || u(h,40) !== 0 || pad.flags & 19 ||
+        pad.locals !== (1<<slot) || !pad.event_count || u(pad.events,0) !== 0) return null;
+    const mode = ['cea','xbox','zero'][pad.events[5]];
+    const poll = Number(settings.get('video')?.get('firing_input_polling'));
+    const rule = {0:'nhe',1:'stock',2:'hardcore'}[settings.get('tuning')?.get('pistol_spread')];
+    if (!mode || !['nhe','stock','hardcore'].includes(rule) || ![30,120].includes(poll)) return null;
+    for (let i=0; i<pad.events.length; i+=16) {
+      if (pad.events[i+4] || pad.events[i+5] !== pad.events[5]) return null;
+    }
+    const times = await rounds(read, part, tag);
+    if (!times.length) return null;
+    let aligned = true, first = false;
+    const ok = await scanHostNetwork({protocol,rate,frames:pad.count,client:true}, (at,n) => {
+      assert.ok(at >= 0 && at+n <= size);
+      return read(base+at,n);
+    }, (frame,kind,b,at,n) => {
+      if (kind !== 64 || frame >= pad.count) return;
+      if (n !== 4 || b.readInt32LE(at) !== frame+1) aligned = false;
+      if (!frame) first = true;
+    });
+    if (!ok || !aligned || !first) return null;
+    return measurePistol(pad,mode,rate,Math.min(rate,poll),rule,times);
+  });
+  return result.filter(r => result.filter(p=>p.slot === r.slot).length === 1);
+}
