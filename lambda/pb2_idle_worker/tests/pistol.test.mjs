@@ -39,11 +39,13 @@ test('held fire counts one press, three rounds, and two missing releases',()=>{
   assert.deepEqual(m.hold,{'60':1});
   assert.deepEqual(m.gap,{'0':2});
   assert.deepEqual(m.margin,{'-15':1,'-24':1});
+  assert.deepEqual(m.spread,{'72':1,'120':1});
   assert.equal(m.held,2);
   assert.deepEqual(m.burst.shots,[12,48,84]);
   assert.equal(m.burst.down.length,m.burst.pressure.length);
   const flat=measurePistol(p,'cea',120,30,'hardcore',[32,68,104]);
   assert.deepEqual(flat.margin,{});
+  assert.deepEqual(flat.spread,{});
   assert.equal(flat.held,0);
   assert.equal(flat.rapid,2);
 });
@@ -53,6 +55,9 @@ test('short release and renewed spread before the round are distinct',()=>{
   const m=measurePistol(p,'xbox',120,120,'stock',[32,68,104]);
   assert.equal(m.rebuilt,1);
   assert.deepEqual(m.margin,{'0':1,'-4':1});
+  // Stock uses the same fractional ramp as NHE, above its own minimum.
+  assert.deepEqual(m.spread,{'4':1,'20':1});
+  assert.deepEqual(measurePistol(p,'xbox',120,120,'nhe',[32,68,104]).spread,m.spread);
   assert.equal(m.held,0);
 });
 
@@ -61,6 +66,9 @@ test('30 Hz films keep the same duration units and round recovery up on their cl
   assert.deepEqual(m.hold,{'24':2});
   assert.deepEqual(m.pace,{'36':1});
   assert.deepEqual(m.margin,{'0':1});
+  assert.deepEqual(m.spread,{'0':1});
+  const held=measurePistol(pad([[12,32]]),'cea',30,30,'nhe',[12,21,30]);
+  assert.deepEqual(held.spread,{'72':1,'120':1});
 });
 
 test('do not bridge menus, extra releases or misaligned shots',()=>{
@@ -69,8 +77,20 @@ test('do not bridge menus, extra releases or misaligned shots',()=>{
   const m=measurePistol(p,'cea',120,30,'nhe',[32,68,104]);
   assert.equal(m.rapid,2);
   assert.deepEqual(m.gap,{});
+  assert.deepEqual(m.spread,{});
   assert.equal(m.burst,null);
   assert.equal(measurePistol(p,'cea',120,30,'nhe',[23,35]),null);
+});
+
+test('the histogram uses the error before each shot, including cooldown and inherited error',()=>{
+  // First gap exactly clears the initial hold. A new press adds one tick of
+  // error before the second shot. The next two releases leave 5 and 9
+  // units, then 3 and 2 held ticks add 6 and 4 respectively.
+  const p=pad([[32,57],[67,92],[101,128],[138,148]]);
+  const m=measurePistol(p,'cea',120,120,'nhe',[32,68,104,140]);
+  assert.deepEqual(m.spread,{'2':1,'11':1,'13':1});
+  assert.equal(m.rebuilt,1);
+  assert.deepEqual(m.margin,{'0':1,'-1':1,'-2':1});
 });
 
 test('ineligible games do not read films and nonstandard tags are unavailable',async()=>{

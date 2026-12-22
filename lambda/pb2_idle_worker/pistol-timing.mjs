@@ -61,7 +61,7 @@ export function measurePistol(pad, mode, hz, poll, rule, shots) {
   if (!shots.length) return null;
   const state = controller(pad, mode, hz, poll);
   const {pressure, down, active, press, step} = state;
-  const hold = {}, pace = {}, margin = {}, gap = {};
+  const hold = {}, pace = {}, margin = {}, gap = {}, spread = {};
   let prior = 0, maxed = 0, held = 0, rebuilt = 0, rapid = 0, aligned = 0;
   const runs = [];
   let run = [];
@@ -92,6 +92,9 @@ export function measurePistol(pad, mode, hz, poll, rule, shots) {
     add(gap, pair.gap);
     if (rule !== 'hardcore') {
       add(margin, pair.margin);
+      // At fire time the next press may already have rebuilt error. Keep
+      // the exact pre-update fraction in 120ths for the same measured pairs.
+      add(spread, state.error[b]);
       if (pair.held) held++;
       if (pair.margin >= 0 && state.error[b] > 0) rebuilt++;
     }
@@ -116,5 +119,5 @@ export function measurePistol(pad, mode, hz, poll, rule, shots) {
     burst = {start:left, shots:times.map(t=>t-left),
       pressure:[...pressure.subarray(left,right)], down:[...down.subarray(left,right)].join('')};
   }
-  return {mode, hz, poll, rule, rounds:shots.length, hold, maxed, pace, rapid, gap, margin, held, rebuilt, burst};
+  return {mode, hz, poll, rule, rounds:shots.length, hold, maxed, pace, rapid, gap, margin, spread, held, rebuilt, burst};
 }

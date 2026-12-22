@@ -3,7 +3,8 @@
 The scheduled dev PB2 reader runs `halospawns.pb2Pistol.v1` after its existing
 checks. The explicit task `{"task":"pistol"}` runs just this pass. The deployed
 API must support that private protocol and have migration
-`20261222010000_pb2_pistol_timing.sql` applied first. The API repository's
+`20261222010000_pb2_pistol_timing.sql` and the spread supplement
+`20261222020000_pb2_pistol_spread.sql` applied first. The API repository's
 `docs/pistol-timing.md` describes the player response and histograms.
 
 The reader checks the selected map's actual pistol definition, including the
@@ -24,11 +25,37 @@ also counted separately. Uncertain controller intervals cannot contribute
 until the upper and lower error bounds agree. The estimate cannot reconstruct
 a weapon switch, reload or every blocked firing state.
 
+## Extra spread when firing
+
+Each measurable follow-up contributes to both `margin` and `spread`. Store
+the integer error at the shot before applying that tick's update. The keys
+run from 0 to 120 at either simulation frequency. Zero counts rounds fired
+at minimum spread. The nonzero total equals the count of negative margins
+plus `rebuilt`. Both histograms are empty for MCC Hardcore.
+
+Multiply the key by 2/120 degrees for NHE or 1.8/120 for stock. The result
+is the estimated increase in the cone half-angle above the respective
+0 or 0.2 degree floor. It describes possible deviation from aim. The trigger
+trace cannot determine the bullet trajectory or whether the shot hit.
+
+The API stores the new histogram separately by audit lease and seat. To
+backfill, verify the selected source, film and map hashes, rerun this same
+reader and validate the result with `split_pistol_evidence`. Require identical
+prior observations before each bounded, insert-only batch. Preserve all
+existing leases and reject conflicting distributions.
+
 ## Release
 
 Run `node --test lambda/pb2_idle_worker/tests/*.test.mjs`. For the timing-only
-release, set `PB2_PISTOL_BASE` to the exact prior live ZIP (version 13 in dev,
-see `WEAPONS.md`) and run `python scripts/publish-pb2-idle.py`. This keeps every
+release, set `PB2_PISTOL_BASE` to the exact prior live ZIP and run
+`python scripts/publish-pb2-idle.py`. This keeps every
 prior decoder, engine and task and packages the new reader under `pistol/`.
 Retain the existing API and schema if reverting to the previous worker.
 Replaying a completed source does not replace any measurement.
+
+On 2026-12-22 dev API 456 and worker 15 enabled the spread supplement.
+Worker 15 retained the version 14 package except for the timing module.
+The scheduled pass runs every two minutes. The four-seat Hang 'Em High
+engine comparison matched all 739 minimum versus above-minimum classifications
+and 737 exact modeled angles. The remaining two differed by 1/30 degree
+after a one-tick delay at the start of a burst.
