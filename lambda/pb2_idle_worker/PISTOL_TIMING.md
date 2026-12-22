@@ -4,7 +4,8 @@ The scheduled dev PB2 reader runs `halospawns.pb2Pistol.v1` after its existing
 checks. The explicit task `{"task":"pistol"}` runs just this pass. The deployed
 API must support that private protocol and have migration
 `20261222010000_pb2_pistol_timing.sql` and the spread supplement
-`20261222020000_pb2_pistol_spread.sql` applied first. The API repository's
+`20261222020000_pb2_pistol_spread.sql` followed by
+`20261222030000_pb2_pistol_carry.sql` applied first. The API repository's
 `docs/pistol-timing.md` describes the player response and histograms.
 
 The reader checks the selected map's actual pistol definition, including the
@@ -43,6 +44,23 @@ backfill, verify the selected source, film and map hashes, rerun this same
 reader and validate the result with `split_pistol_evidence`. Require identical
 prior observations before each bounded, insert-only batch. Preserve all
 existing leases and reject conflicting distributions.
+
+## Separating residual and rebuilt spread
+
+`carry` pairs pre-press and pre-shot errors for negative release margins.
+Each sparse bin is `[error at next registered press, error at shot, count]`.
+A continuous hold has no new press, so its first value is null. A late
+release has a positive residual. New pressure can add more error before
+firing. Rounding the release margin loses some precision, so use the
+paired values to apply an angle cutoff. Counts of positive firing angles
+after full resets follow by subtracting these bins from `spread`.
+
+Dev API 457 and worker 16 support this addition. API 457 also returns
+counts for five cutoffs in degrees above each rule's floor. The API checks
+the reconstructed negative margins, held counts, clock units and firing
+bins before inserting the nonempty pairs. A historical insert also needs
+an exact match to the stored `pb2_pistol_spread` row under the same lease.
+Keep the timing and both supplement tables when rolling back the worker.
 
 ## Release
 

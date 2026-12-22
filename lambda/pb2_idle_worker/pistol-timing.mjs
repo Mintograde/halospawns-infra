@@ -54,7 +54,7 @@ export function releaseMargin(state, a, b) {
   }
   const gap = (next-lift)*step;
   const needed = Math.ceil(error[lift]/(5*step))*step;
-  return {gap, margin:gap-needed, held:lift === b};
+  return {gap, margin:gap-needed, held:lift === b, residual:lift === b ? null : error[next]};
 }
 
 export function measurePistol(pad, mode, hz, poll, rule, shots) {
@@ -62,6 +62,7 @@ export function measurePistol(pad, mode, hz, poll, rule, shots) {
   const state = controller(pad, mode, hz, poll);
   const {pressure, down, active, press, step} = state;
   const hold = {}, pace = {}, margin = {}, gap = {}, spread = {};
+  const carry = new Map();
   let prior = 0, maxed = 0, held = 0, rebuilt = 0, rapid = 0, aligned = 0;
   const runs = [];
   let run = [];
@@ -95,6 +96,14 @@ export function measurePistol(pad, mode, hz, poll, rule, shots) {
       // At fire time the next press may already have rebuilt error. Keep
       // the exact pre-update fraction in 120ths for the same measured pairs.
       add(spread, state.error[b]);
+      // Negative margins only. Preserve the paired values so a threshold
+      // can apply at re-press, at firing, or both. A hold has no re-press.
+      if (pair.margin < 0) {
+        const key = (pair.residual ?? -1)*121 + state.error[b];
+        const bin = carry.get(key) ?? [pair.residual, state.error[b], 0];
+        bin[2]++;
+        carry.set(key, bin);
+      }
       if (pair.held) held++;
       if (pair.margin >= 0 && state.error[b] > 0) rebuilt++;
     }
@@ -119,5 +128,6 @@ export function measurePistol(pad, mode, hz, poll, rule, shots) {
     burst = {start:left, shots:times.map(t=>t-left),
       pressure:[...pressure.subarray(left,right)], down:[...down.subarray(left,right)].join('')};
   }
-  return {mode, hz, poll, rule, rounds:shots.length, hold, maxed, pace, rapid, gap, margin, spread, held, rebuilt, burst};
+  return {mode, hz, poll, rule, rounds:shots.length, hold, maxed, pace, rapid, gap, margin, spread,
+    carry:[...carry.values()], held, rebuilt, burst};
 }
