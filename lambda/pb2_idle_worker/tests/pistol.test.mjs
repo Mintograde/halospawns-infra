@@ -33,6 +33,38 @@ test('the firing poll latches taps, applies delay phase and keeps physical press
   assert.equal(xbox.pressure[61],110);
 });
 
+test('game clips preserve real Xbox thresholds, registration and all measured follow-ups',()=>{
+  const p=pad([[2,12],[44,67],[96,110],[190,252]],275,1);
+  const shots=[45,97,193,229];
+  const state=controller(p,'xbox',120,30);
+  const {trace,...summary}=measurePistol(p,'xbox',120,30,'stock',shots,true);
+  assert.deepEqual(summary,measurePistol(p,'xbox',120,30,'stock',shots));
+  assert.deepEqual(trace.shots,shots);
+  assert.equal(trace.spans.length,2);
+  assert.equal(trace.spans[0][1],64);
+  assert.equal(trace.pairs[1][4],null);
+  for (const [start,seed,encoded,mask] of trace.spans) {
+    assert.equal(seed,state.thresholds[start]);
+    assert.deepEqual([...Buffer.from(encoded,'base64')],[...state.pressure.slice(start,start+mask.length)]);
+    assert.equal(mask,state.down.slice(start,start+mask.length).join(''));
+  }
+  for (const [i,gap,margin,fire,press] of trace.pairs) {
+    const pair=releaseMargin(state,shots[i-1],shots[i]);
+    assert.deepEqual([gap,margin,fire,press],[pair.gap,pair.margin,state.error[shots[i]],pair.residual]);
+  }
+});
+
+test('30 Hz game clips split at missing controller samples and omit hardcore angles',()=>{
+  const p=pad([[30,34],[39,43],[53,55]],73);
+  p.samples[14*51+12]=0;
+  const {trace}=measurePistol(p,'cea',30,30,'hardcore',[30,39,53],true);
+  assert.deepEqual(trace.pairs,[[1,20,null,null,null]]);
+  assert.equal(trace.spans.length,2);
+  assert.equal(trace.spans[0][0],24);
+  assert.equal(trace.spans[0][1],30);
+  assert.equal(trace.spans[1][0],53);
+});
+
 function host(poll, hz=120) {
   const settings = Buffer.from(`[video]\r\nfiring_input_polling = ${poll}\r\n`);
   const h = Buffer.alloc(504);

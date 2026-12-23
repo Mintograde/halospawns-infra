@@ -7,7 +7,7 @@ export function controller(pad, mode, hz, poll) {
   const n = pad.count, period = hz / poll, step = 120 / hz;
   const pressure = new Uint8Array(n+1), down = new Uint8Array(n+1);
   const active = new Uint8Array(n+1), error = new Int16Array(n+1).fill(-1);
-  const press = new Int32Array(n+1);
+  const press = new Int32Array(n+1), thresholds = new Uint8Array(n+1);
   let threshold = 0, start = 0, pending = 0, held = 0, lower = 0, upper = 120;
   for (let t=1; t<=n; t++) {
     const at = (t-1)*14, p = pad.samples[at+3];
@@ -18,7 +18,8 @@ export function controller(pad, mode, hz, poll) {
     }
     pressure[t] = p;
     active[t] = 1;
-    const hit = p > (mode === 'xbox' ? threshold : mode === 'cea' ? 30 : 0);
+    thresholds[t] = mode === 'xbox' ? threshold : mode === 'cea' ? 30 : 0;
+    const hit = p > thresholds[t];
     if (mode === 'xbox') threshold = hit ? Math.max(threshold, p-32) : Math.min(threshold, p+64);
     if (hit && !start) start = pending = t;
     if (!hit) start = 0;
@@ -35,7 +36,7 @@ export function controller(pad, mode, hz, poll) {
     lower = Math.max(0, Math.min(120, lower+delta));
     upper = Math.max(0, Math.min(120, upper+delta));
   }
-  return {pressure, down, active, press, error, step};
+  return {pressure, down, active, press, error, step, thresholds};
 }
 
 // The gap ends at the next registered press, even if the weapon cooldown
@@ -57,14 +58,48 @@ export function releaseMargin(state, a, b) {
   return {gap, margin:gap-needed, held:lift === b, residual:lift === b ? null : error[next]};
 }
 
-export function measurePistol(pad, mode, hz, poll, rule, shots) {
+// Store only pressure and the registered trigger around pistol rounds. The
+// Xbox threshold is stateful, so each clip must start with the real seed.
+function pistolSpans({pressure, down, active, press, step, thresholds}, shots) {
+  const ranges = [], spans = [];
+  let lastPress = 0;
+  for (const t of shots) {
+    // Adjacent windows cover the full 450 ms follow-up interval, including
+    // the time off between shots. Leave longer gaps unobserved.
+    let left = Math.max(1, t-Math.ceil(22/step)), right = t+32/step;
+    if (press[t] && press[t] !== lastPress && down[t]) {
+      lastPress = press[t];
+      left = Math.min(left, Math.max(1, lastPress-4/step));
+      let end = t;
+      while (press[end] === lastPress) end++;
+      right = Math.max(right, end+4/step);
+    }
+    const prior = ranges.at(-1);
+    if (prior && prior[1] >= left) prior[1] = Math.max(prior[1], right);
+    else ranges.push([left,right]);
+  }
+  for (const [start, end] of ranges) {
+    const limit = Math.min(pressure.length, end);
+    let t = start;
+    while (t < limit) {
+      if (!active[t]) { t++; continue; }
+      const first = t;
+      while (t < limit && active[t]) t++;
+      spans.push([first,thresholds[first],Buffer.from(pressure.subarray(first,t)).toString('base64'),
+        down.subarray(first,t).join('')]);
+    }
+  }
+  return spans;
+}
+
+export function measurePistol(pad, mode, hz, poll, rule, shots, withTrace = false) {
   if (!shots.length) return null;
   const state = controller(pad, mode, hz, poll);
   const {pressure, down, active, press, step} = state;
   const hold = {}, pace = {}, margin = {}, gap = {}, spread = {};
   const carry = new Map();
   let prior = 0, maxed = 0, held = 0, rebuilt = 0, rapid = 0, aligned = 0;
-  const runs = [];
+  const runs = [], pairs = [];
   let run = [];
   for (let j=0; j<shots.length; j++) {
     const b = shots[j], a = shots[j-1];
@@ -91,6 +126,8 @@ export function measurePistol(pad, mode, hz, poll, rule, shots) {
     const pair = releaseMargin(state, a, b);
     if (!pair) { run = []; continue; }
     add(gap, pair.gap);
+    if (withTrace) pairs.push(rule === 'hardcore' ? [j,pair.gap,null,null,null] :
+      [j,pair.gap,pair.margin,state.error[b],pair.residual]);
     if (rule !== 'hardcore') {
       add(margin, pair.margin);
       // At fire time the next press may already have rebuilt error. Keep
@@ -129,5 +166,6 @@ export function measurePistol(pad, mode, hz, poll, rule, shots) {
       pressure:[...pressure.subarray(left,right)], down:[...down.subarray(left,right)].join('')};
   }
   return {mode, hz, poll, rule, rounds:shots.length, hold, maxed, pace, rapid, gap, margin, spread,
-    carry:[...carry.values()], held, rebuilt, burst};
+    carry:[...carry.values()], held, rebuilt, burst,
+    ...(withTrace ? {trace:{shots,pairs,spans:pistolSpans(state,shots)}} : {})};
 }

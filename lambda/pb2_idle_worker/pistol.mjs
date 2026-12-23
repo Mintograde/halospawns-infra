@@ -129,7 +129,13 @@ export async function auditPistol(job, read, readMap, readHost) {
       if (!frame) first = true;
     });
     if (!ok || !aligned || !first) return null;
-    return measurePistol(pad,mode,rate,timing.poll,rule,times);
+    return measurePistol(pad,mode,rate,timing.poll,rule,times,true);
   });
-  return result.filter(r => result.filter(p=>p.slot === r.slot).length === 1);
+  const seats = result.filter(r => result.filter(p=>p.slot === r.slot).length === 1);
+  // Preserve the original summaries even for pathological recordings that
+  // would exceed the synchronous Lambda invocation limit.
+  if (Buffer.byteLength(JSON.stringify(seats)) > 5*1024*1024) {
+    for (const seat of seats) delete seat.trace;
+  }
+  return seats;
 }
