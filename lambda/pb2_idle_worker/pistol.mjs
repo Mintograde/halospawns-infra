@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {inputProfiles} from './profiles.mjs';
+import {inputProfiles, readSettings} from './profiles.mjs';
 import {scanHostNetwork} from './host-network.mjs';
 import {measurePistol} from './pistol-timing.mjs';
 
@@ -70,10 +70,35 @@ async function rounds(read, part, tag) {
   return times;
 }
 
-export async function auditPistol(job, read, readMap) {
+// A joiner saves their video preference even when the host overrides it.
+// Read the actual host part, including for a separately uploaded client.
+export async function hostFiringPoll(ref, read, protocol, rate) {
+  if (!ref || !read || ref.size_bytes < 504) return null;
+  let size = ref.size_bytes, start = 0;
+  let h = await read(0, Math.min(size,536));
+  if (u(h,64) === 536) {
+    if (h.length !== 536 || u(h,504) !== 0x4843544d || u(h,512) !== 536) return null;
+    start = 536;
+    size = u(h,516);
+    if (size < 504 || start+size > u(h,520) || u(h,520) > ref.size_bytes) return null;
+    h = await read(start,504);
+  }
+  if (u(h,0) !== 0x314d4c46 || u(h,4) !== 3 || u(h,64) !== 504 ||
+      u(h,8) !== protocol || u(h,12) !== rate || u(h,28) & 64) return null;
+  if (rate === 30) return 30;
+  const offset = u(h,76), length = u(h,80);
+  if (offset < 504 || !length || length > 1024*1024 || offset+length > size) return null;
+  const settings = readSettings(await read(start+offset,length));
+  const poll = settings.get('video')?.get('firing_input_polling');
+  return poll === '30' || poll === '120' ? Number(poll) : null;
+}
+
+export async function auditPistol(job, read, readMap, readHost) {
   if (!job.stable || !job.roster.length || !job.map) return [];
   const tag = await standardPistol(job.map, readMap);
   if (tag == null) return [];
+  const standalone = job.client_slot != null;
+  let timing;
   const result = await inputProfiles(job, read, async part => {
     const {base,size,h,pad,settings,slot} = part;
     const rate = u(h,12), protocol = u(h,8);
@@ -81,14 +106,19 @@ export async function auditPistol(job, read, readMap) {
         u(h,64) !== 504 || u(h,4) !== 3 || u(h,40) !== 0 || pad.flags & 19 ||
         pad.locals !== (1<<slot) || !pad.event_count || u(pad.events,0) !== 0) return null;
     const mode = ['cea','xbox','zero'][pad.events[5]];
-    const poll = Number(settings.get('video')?.get('firing_input_polling'));
     const rule = {0:'nhe',1:'stock',2:'hardcore'}[settings.get('tuning')?.get('pistol_spread')];
-    if (!mode || !['nhe','stock','hardcore'].includes(rule) || ![30,120].includes(poll)) return null;
+    if (!mode || !['nhe','stock','hardcore'].includes(rule)) return null;
     for (let i=0; i<pad.events.length; i+=16) {
       if (pad.events[i+4] || pad.events[i+5] !== pad.events[5]) return null;
     }
     const times = await rounds(read, part, tag);
     if (!times.length) return null;
+    if (!timing) {
+      const poll = await hostFiringPoll(standalone ? job.host_film : job.film,
+        standalone ? readHost : read, protocol, rate);
+      timing = {protocol, rate, poll};
+    }
+    if (timing.protocol !== protocol || timing.rate !== rate || timing.poll == null) return null;
     let aligned = true, first = false;
     const ok = await scanHostNetwork({protocol,rate,frames:pad.count,client:true}, (at,n) => {
       assert.ok(at >= 0 && at+n <= size);
@@ -99,7 +129,7 @@ export async function auditPistol(job, read, readMap) {
       if (!frame) first = true;
     });
     if (!ok || !aligned || !first) return null;
-    return measurePistol(pad,mode,rate,Math.min(rate,poll),rule,times);
+    return measurePistol(pad,mode,rate,timing.poll,rule,times);
   });
   return result.filter(r => result.filter(p=>p.slot === r.slot).length === 1);
 }

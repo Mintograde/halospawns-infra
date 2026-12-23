@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {controller, measurePistol, releaseMargin} from '../pistol-timing.mjs';
-import {auditPistol, standardPistol} from '../pistol.mjs';
+import {auditPistol, hostFiringPoll, standardPistol} from '../pistol.mjs';
 
 function pad(presses, length=180, pipeline_ticks=4) {
   const samples = Buffer.alloc(length*14);
@@ -31,6 +31,52 @@ test('the firing poll latches taps, applies delay phase and keeps physical press
   assert.equal(xbox.down[61],0);
   assert.equal(cea.down[61],1);
   assert.equal(xbox.pressure[61],110);
+});
+
+function host(poll, hz=120) {
+  const settings = Buffer.from(`[video]\r\nfiring_input_polling = ${poll}\r\n`);
+  const h = Buffer.alloc(504);
+  for (const [at,n] of [[0,0x314d4c46],[4,3],[8,9871],[12,hz],[64,504],[76,504],[80,settings.length]])
+    h.writeUInt32LE(n,at);
+  return Buffer.concat([h,settings]);
+}
+
+function firingPoll(b,hz=120) {
+  return hostFiringPoll({size_bytes:b.length},(at,n)=>{
+    assert.ok(at+n<=b.length);
+    return b.subarray(at,at+n);
+  },9871,hz);
+}
+
+test('the host selects the poll for every client while each pad retains its delivery phase',async()=>{
+  for (const [server,local] of [[30,120],[120,30]]) {
+    const h=host(server), client=host(local), match=Buffer.alloc(536);
+    client.writeUInt32LE(64,28);
+    for (const [at,n] of [[64,536],[504,0x4843544d],[512,536],[516,h.length],[520,536+h.length+client.length]])
+      match.writeUInt32LE(n,at);
+    const film=Buffer.concat([match,h,client]);
+    const poll=await firingPoll(film);
+    assert.equal(poll,server);
+    assert.equal(await firingPoll(h),server);
+    assert.equal(await firingPoll(client),null);
+    const p=pad([[33,53],[66,88]],108,1);
+    const result=measurePistol(p,'cea',120,poll,'nhe',[33,69]);
+    assert.deepEqual(result.spread,server===30?{'0':1}:{'6':1});
+    assert.equal(result.burst.down[47],server===30?'0':'1');
+    // A bogus settings range must never reach the next client's bytes.
+    film.writeUInt32LE(h.length+504,536+76);
+    assert.equal(await firingPoll(film),null);
+  }
+});
+
+test('a missing or incompatible host cannot supply a firing preference',async()=>{
+  assert.equal(await hostFiringPoll(null,null,9871,120),null);
+  assert.equal(await firingPoll(host(60)),null);
+  assert.equal(await firingPoll(host(30,30)),null);
+  assert.equal(await firingPoll(host(120,30),30),30);
+  const b=host(120);
+  b.writeUInt32LE(9848,8);
+  assert.equal(await firingPoll(b),null);
 });
 
 test('held fire counts one press, three rounds, and two missing releases',()=>{

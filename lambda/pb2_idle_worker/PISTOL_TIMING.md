@@ -17,6 +17,19 @@ records retain the same inline clock messages. Duplicate and copied seats,
 clock changes and ambiguous attribution are omitted. A short squeeze latched
 between polls can register even after the physical trigger comes up.
 
+Use the host recording's video setting for every firing check. The
+preference in a joining client's recording can differ from the enforced
+setting. For a match the reader bounds the settings read to the host part.
+For a separate client the private job supplies the selected host film.
+The simulation rate and protocol must agree. A 30 Hz simulation checks
+every tick. At 120 Hz, 30 Hz checks occur every fourth tick in the phase
+of the individual pad's pipeline. Missing host evidence is unavailable.
+
+For the host polling correction, deploy the API with migration
+`20261222040000_pb2_pistol_poll_corrections.sql` first. Retain both the
+original audits and any corrected rows keyed by their completion leases.
+Use the new worker for future jobs. No alias measurements need reprocessing.
+
 All durations except the example burst use units of 1/120 second. The model
 carries residual error across consecutive pulls. It counts a reset when
 the sampled time off covers the error *at release*, rounding the necessary

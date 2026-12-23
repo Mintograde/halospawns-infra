@@ -58,7 +58,8 @@ async function run(context, schema, inspect, deadline, batchSize) {
 
 export async function handler(event,context) {
   const checkPistol = deadline => run(context,'halospawns.pb2Pistol.v1',
-    job => auditPistol(job,reader(job.film),reader(job.map)),deadline,2);
+    job => auditPistol(job,reader(job.film),reader(job.map),
+      job.host_film ? reader(job.host_film) : undefined),deadline,2);
   if (event?.task === 'pistol') return checkPistol(65000);
   // Give new game outcomes a turn even when input audits have a backlog.
   const checkEnds = deadline => run(context,'halospawns.h1FilmMatchEnd.v1',
