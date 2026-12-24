@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {controller, measurePistol, releaseMargin} from '../pistol-timing.mjs';
-import {auditPistol, hostFiringPoll, standardPistol} from '../pistol.mjs';
+import {auditPistol, hostFiringPoll, pistolFirstTick, standardPistol} from '../pistol.mjs';
 
 function pad(presses, length=180, pipeline_ticks=4) {
   const samples = Buffer.alloc(length*14);
@@ -12,6 +12,64 @@ function pad(presses, length=180, pipeline_ticks=4) {
   }
   return {samples,count:length,pipeline_ticks};
 }
+
+// Uncompressed FNET client records in a part at a nonzero match offset.
+function clock(records, capped=0) {
+  const raw=Buffer.concat(records.map(([frame,tick,length=4])=>{
+    const b=Buffer.alloc(8+length);
+    b.writeUInt32LE(frame);
+    b.writeUInt16LE(64,4);
+    b.writeUInt16LE(length,6);
+    if (length>=4) b.writeInt32LE(tick,8);
+    return b;
+  }));
+  const h=Buffer.alloc(504), net=Buffer.alloc(56), count=100;
+  [0x54454e46,2,32,records.length,raw.length,capped,1,24+raw.length,
+    raw.length,raw.length,records[0][0],records.at(-1)[0],records.length,0]
+    .forEach((v,i)=>net.writeUInt32LE(v,i*4));
+  for (const [at,v] of [[0,0x314d4c46],[4,3],[8,9871],[12,120],[28,74],
+    [44,count],[64,504],[448,504],[452,net.length+raw.length]]) h.writeUInt32LE(v,at);
+  const base=536, b=Buffer.concat([Buffer.alloc(base),h,net,raw]);
+  return pistolFirstTick({base,size:b.length-base,h,pad:{count}},(at,n)=>b.subarray(at,at+n));
+}
+
+test('a client clock may start late but must advance one tick per recorded frame',async()=>{
+  assert.equal(await clock([[0,1]]),1);
+  assert.equal(await clock([[0,2]]),2);
+  assert.equal(await clock([[0,83],[15,98]]),83);
+  for (const bad of [[[1,2]],[[0,0]],[[0,-1]],[[0,2,2]],[[0,2],[0,1]],
+    [[0,2],[44,47]],[[0,83],[20,101]],[[0,540000]]]) {
+    assert.equal(await clock(bad),null);
+  }
+  assert.equal(await clock([[0,2]],1),null);
+});
+
+test('a late start preserves poll phase, shot ticks, spread, pressure and clip positions',()=>{
+  // The same recorded samples arrive at game ticks 2..104 in the second film.
+  const full=pad([[32,52],[68,86],[103,105]],104);
+  full.samples[12]=0;
+  const late={...full,count:103,samples:full.samples.subarray(14)};
+  const shots=[32,68,104];
+  const actual=measurePistol(late,'xbox',120,30,'nhe',shots,true,2);
+  assert.deepEqual(actual,measurePistol(full,'xbox',120,30,'nhe',shots,true));
+  assert.deepEqual(actual.trace.shots,shots);
+  assert.deepEqual(actual.spread,{'0':2});
+  assert.equal(actual.burst.start,20);
+  assert.equal(actual.trace.spans[0][0],10);
+  assert.equal(measurePistol(late,'xbox',120,30,'nhe',[1,32],true,2),null);
+  assert.equal(measurePistol(late,'xbox',120,30,'nhe',[105],true,2),null);
+});
+
+test('a larger client offset does not invent input or a full reset before recording',()=>{
+  const p=pad([[1,4],[12,16],[21,25]],24,0);
+  const state=controller(p,'cea',30,30,83);
+  assert.equal(state.active[82],0);
+  assert.equal(state.error[83],-1);
+  const m=measurePistol(p,'cea',30,30,'nhe',[83,94,103],true,83);
+  assert.equal(m.trace.spans[0][0],83);
+  assert.deepEqual(m.trace.pairs,[[2,20,12,0,0]]);
+  assert.equal(m.burst.start,91);
+});
 
 test('one more tick changes a short release to an exact reset. An earlier shot can leave error',()=>{
   const state=controller(pad([[32,57],[67,92],[101,128],[138,148]]),'cea',120,120);

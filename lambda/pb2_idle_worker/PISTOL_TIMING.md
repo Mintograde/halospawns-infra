@@ -14,8 +14,23 @@ in format 3, Beta 6.1 through 9. It requires an aligned uncapped pad, one
 consistent trigger setting, known firing frequency and spread rule, an
 uncapped pull table and matching player, roster and client clocks. Thin RNET
 records retain the same inline clock messages. Duplicate and copied seats,
-clock changes and ambiguous attribution are omitted. A short squeeze latched
+clock jumps and ambiguous attribution are omitted. A short squeeze latched
 between polls can register even after the physical trigger comes up.
+
+The film numbers frames from zero. Its initial client CLOCK gives the game
+tick for frame zero, which can be greater than one. The pull account and
+the firing poll both use that game clock. Index each delivered pad sample
+at `initial CLOCK + frame`, leaving earlier ticks unknown. Keep native ticks
+for shots, spans and burst starts. Require a positive initial tick, a
+consistent mapping at every subsequent CLOCK and an end tick within the
+540,000 tick trace limit. Never interpolate across clock jumps.
+
+For historical recovery use the API's
+`20261224010000_pb2_pistol_client_clocks.sql` migration. Replay the original
+and corrected workers against identical verified film and map bytes. Keep
+the previous poll correction and every measured seat unchanged. Add only
+the missing seats, including their validated traces and burst bounds.
+New completions use the original worker protocol and tables.
 
 Use the host recording's video setting for every firing check. The
 preference in a joining client's recording can differ from the enforced

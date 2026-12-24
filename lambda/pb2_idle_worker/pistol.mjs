@@ -93,6 +93,27 @@ export async function hostFiringPoll(ref, read, protocol, rate) {
   return poll === '30' || poll === '120' ? Number(poll) : null;
 }
 
+// Film frames start at zero. CLOCK records map them to game_time_get(),
+// the clock used by both the input pipeline and the client's pull table.
+// Only a constant offset is safe: a jump would bridge unrecorded inputs.
+export async function pistolFirstTick({base, size, h, pad}, read) {
+  const stream = {protocol:u(h,8), rate:u(h,12), frames:pad.count, client:true};
+  let first = null, aligned = true;
+  const ok = await scanHostNetwork(stream, (at,n) => {
+    assert.ok(at >= 0 && at+n <= size);
+    return read(base+at,n);
+  }, (frame,kind,b,at,n) => {
+    if (kind !== 64 || frame >= pad.count) return;
+    if (n !== 4) { aligned = false; return; }
+    const tick = b.readInt32LE(at);
+    if (frame === 0 && first === null) first = tick;
+    if (first === null || tick !== first+frame) aligned = false;
+  });
+  // The API's one-based shot and sample ticks are bounded, as are our arrays.
+  if (!ok || !aligned || first === null || first < 1 || first+pad.count-1 > 540000) return null;
+  return first;
+}
+
 export async function auditPistol(job, read, readMap, readHost) {
   if (!job.stable || !job.roster.length || !job.map) return [];
   const tag = await standardPistol(job.map, readMap);
@@ -100,7 +121,7 @@ export async function auditPistol(job, read, readMap, readHost) {
   const standalone = job.client_slot != null;
   let timing;
   const result = await inputProfiles(job, read, async part => {
-    const {base,size,h,pad,settings,slot} = part;
+    const {h,pad,settings,slot} = part;
     const rate = u(h,12), protocol = u(h,8);
     if (![9839,9844,9848,9871].includes(protocol) || ![30,120].includes(rate) ||
         u(h,64) !== 504 || u(h,4) !== 3 || u(h,40) !== 0 || pad.flags & 19 ||
@@ -119,17 +140,9 @@ export async function auditPistol(job, read, readMap, readHost) {
       timing = {protocol, rate, poll};
     }
     if (timing.protocol !== protocol || timing.rate !== rate || timing.poll == null) return null;
-    let aligned = true, first = false;
-    const ok = await scanHostNetwork({protocol,rate,frames:pad.count,client:true}, (at,n) => {
-      assert.ok(at >= 0 && at+n <= size);
-      return read(base+at,n);
-    }, (frame,kind,b,at,n) => {
-      if (kind !== 64 || frame >= pad.count) return;
-      if (n !== 4 || b.readInt32LE(at) !== frame+1) aligned = false;
-      if (!frame) first = true;
-    });
-    if (!ok || !aligned || !first) return null;
-    return measurePistol(pad,mode,rate,timing.poll,rule,times,true);
+    const first = await pistolFirstTick(part,read);
+    if (first === null) return null;
+    return measurePistol(pad,mode,rate,timing.poll,rule,times,true,first);
   });
   const seats = result.filter(r => result.filter(p=>p.slot === r.slot).length === 1);
   // Preserve the original summaries even for pathological recordings that

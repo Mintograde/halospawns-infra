@@ -3,14 +3,16 @@
 // The engine uses the current error for the shot BEFORE updating this tick.
 const add = (hist, key) => { hist[key] = (hist[key] ?? 0) + 1; };
 
-export function controller(pad, mode, hz, poll) {
-  const n = pad.count, period = hz / poll, step = 120 / hz;
+export function controller(pad, mode, hz, poll, firstTick = 1) {
+  // Index by the same game tick as the polls and shots. Earlier ticks stay
+  // inactive and cannot supply pressure, a release, or a known initial error.
+  const n = firstTick+pad.count-1, period = hz / poll, step = 120 / hz;
   const pressure = new Uint8Array(n+1), down = new Uint8Array(n+1);
   const active = new Uint8Array(n+1), error = new Int16Array(n+1).fill(-1);
   const press = new Int32Array(n+1), thresholds = new Uint8Array(n+1);
   let threshold = 0, start = 0, pending = 0, held = 0, lower = 0, upper = 120;
-  for (let t=1; t<=n; t++) {
-    const at = (t-1)*14, p = pad.samples[at+3];
+  for (let t=firstTick; t<=n; t++) {
+    const at = (t-firstTick)*14, p = pad.samples[at+3];
     if (pad.samples[at+12] !== 1 || pad.samples[at+13] & 1) {
       threshold = start = pending = held = lower = 0;
       upper = 120;
@@ -92,9 +94,9 @@ function pistolSpans({pressure, down, active, press, step, thresholds}, shots) {
   return spans;
 }
 
-export function measurePistol(pad, mode, hz, poll, rule, shots, withTrace = false) {
+export function measurePistol(pad, mode, hz, poll, rule, shots, withTrace = false, firstTick = 1) {
   if (!shots.length) return null;
-  const state = controller(pad, mode, hz, poll);
+  const state = controller(pad, mode, hz, poll, firstTick);
   const {pressure, down, active, press, step} = state;
   const hold = {}, pace = {}, margin = {}, gap = {}, spread = {};
   const carry = new Map();
@@ -103,14 +105,14 @@ export function measurePistol(pad, mode, hz, poll, rule, shots, withTrace = fals
   let run = [];
   for (let j=0; j<shots.length; j++) {
     const b = shots[j], a = shots[j-1];
-    if (b < 1 || b > pad.count || (j && b <= a)) return null;
+    if (b < firstTick || b >= down.length || (j && b <= a)) return null;
     if (down[b]) aligned++;
     // Count complete physical presses once under the recorded rule, even
     // when a continuous hold fired several rounds.
     const start = press[b];
     if (start && start !== prior && active[start-1] && down[b]) {
       let end = b, max = false;
-      while (end <= pad.count && press[end] === start) end++;
+      while (end < press.length && press[end] === start) end++;
       if (active[end]) {
         for (let t=start; t<end; t++) if (pressure[t] === 255) max = true;
         add(hold, Math.min(60, (end-start)*step));
@@ -155,7 +157,7 @@ export function measurePistol(pad, mode, hz, poll, rule, shots, withTrace = fals
   let burst = null, best = Infinity;
   for (const times of runs) {
     const first = times[0], last = times.at(-1);
-    const left = Math.max(1, first-12/step), right = Math.min(pad.count+1, last+32/step);
+    const left = Math.max(firstTick, first-12/step), right = Math.min(down.length, last+32/step);
     if (active.subarray(left,right).includes(0)) continue;
     let off = 0;
     for (let i=first; i<last; i++) off += (1-down[i])*step;
