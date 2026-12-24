@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {controller, measurePistol, releaseMargin} from '../pistol-timing.mjs';
 import {auditPistol, hostFiringPoll, pistolFirstTick, standardPistol} from '../pistol.mjs';
+import {applyInterruptions} from '../pistol-actions.mjs';
 
 function pad(presses, length=180, pipeline_ticks=4) {
   const samples = Buffer.alloc(length*14);
@@ -242,6 +243,59 @@ test('identical no-release samples stay in one bin and retain saturation',()=>{
   const m=measurePistol(pad([[32,180]]),'cea',120,30,'nhe',[32,68,104,140,176]);
   assert.deepEqual(m.carry,[[null,72,1],[null,120,3]]);
   assert.equal(m.held,4);
+});
+
+test('four captured bursts start charging when the pistol is usable, even when pressure starts earlier',()=>{
+  // Relative action edges at 120 Hz, with a 30 Hz trigger poll. Expected
+  // pre-shot fractions come from the Beta 9 weapon update for these bursts.
+  for (const [kind,age,edges,expected] of [
+    ['grenade',117,[-17,23,31],[0,16,88]],
+    ['ready',140,[-26],[0,72]],
+    ['grenade',117,[-9,19,27,51,55,83,87,111],[0,18,62,106]],
+    ['grenade',117,[-9,15,23,51,59,87,91,115,127,151,155],[0,26,42,86,74,118]]
+  ]) {
+    const start=kind==='ready'?202:201;
+    const shots=expected.map((_,i)=>start+36*i);
+    const p=pad(edges.flatMap((a,i)=>i%2?[]:[[start+a,start+(edges[i+1]??200)]]),430);
+    const raw=controller(p,'xbox',120,30);
+    assert.equal(raw.error[shots.at(-1)],120);
+    const actions=raw.down.slice();
+    applyInterruptions(actions,shots,[[start-age,kind==='ready'?35:38,kind]],120);
+    const m=measurePistol(p,'xbox',120,30,'nhe',shots,true,1,actions);
+    assert.deepEqual(m.trace.pairs.map(v=>v[3]),expected.slice(1));
+    assert.equal(m.burst.down.slice(0,13),'0000000000001');
+    assert.equal(m.burst.pressure[11],255);
+    assert.deepEqual(m.hold,measurePistol(p,'xbox',120,30,'nhe',shots).hold);
+    const [t,,pressure,bits]=m.trace.spans[0];
+    assert.equal(Buffer.from(pressure,'base64')[start-1-t],255);
+    assert.equal(bits.slice(start-1-t,start+1-t),'01');
+  }
+});
+
+test('use recorded firing actions without losing raw pressure alignment or inventing missing samples',()=>{
+  const p=pad([[32,48],[68,92]]);
+  const actions=controller(p,'cea',120,30).down;
+  actions.fill(1,64,68); // The action arrived one firing poll earlier.
+  const m=measurePistol(p,'cea',120,30,'nhe',[32,68],true,1,actions);
+  assert.deepEqual(m.trace.pairs,[[1,16,9,8,0]]);
+  assert.deepEqual(m.hold,{'16':1,'24':1});
+  assert.equal(measurePistol(pad([]),'cea',120,30,'nhe',[32,68],true,1,actions),null);
+  assert.deepEqual(measurePistol(p,'cea',120,30,'nhe',[32,68],true,1,actions.subarray(0,60)).spread,{'0':1});
+  p.samples[14*50+13]=1;
+  assert.deepEqual(measurePistol(p,'cea',120,30,'nhe',[32,68],true,1,actions).spread,{});
+});
+
+test('melee or a queued draw can block firing, ordinary cooldown and reload retain buildup',()=>{
+  const p=pad([[40,92]],120,0);
+  function estimate(events) {
+    const actions=controller(p,'cea',30,30).down;
+    applyInterruptions(actions,[50,59],events,30);
+    return measurePistol(p,'cea',30,30,'stock',[50,59],true,1,actions);
+  }
+  assert.deepEqual(estimate([[16,34,'melee']]).spread,{'72':1});
+  assert.deepEqual(estimate([[1,38,'grenade'],[5,35,'ready']]).spread,{'72':1});
+  assert.deepEqual(estimate([[8,34,'melee'],[52,35,'ready']]).spread,{'120':1});
+  assert.deepEqual(estimate([]).spread,{'120':1});
 });
 
 test('ineligible games do not read films and nonstandard tags are unavailable',async()=>{

@@ -2,39 +2,44 @@ import assert from 'node:assert/strict';
 import {inputProfiles, readSettings} from './profiles.mjs';
 import {scanHostNetwork} from './host-network.mjs';
 import {measurePistol} from './pistol-timing.mjs';
+import {pistolActions, pistolAnimations, pistolInventory} from './pistol-actions.mjs';
 
 const u = (b, i) => b.readUInt32LE(i);
 const tags = new Map();
 
 export async function standardPistol(ref, read) {
+  return (await pistolDefinition(ref,read))?.id ?? null;
+}
+
+async function pistolDefinition(ref, read) {
   if (tags.has(ref.sha256)) return tags.get(ref.sha256);
   const h = await read(0,32), start = u(h,16), size = u(h,20);
   if (size < 40 || size > 64*1024*1024 || start+size > ref.size_bytes) return null;
   const b = await read(start,size), base = u(b,0)-40, count = u(b,12);
   assert.ok(base > 0 && count <= 65535 && 40+32*count <= size);
-  let id = null;
+  let pistol = null;
   for (let i=40; i<40+32*count; i+=32) {
     if (u(b,i) !== 0x77656170) continue;
     const name = u(b,i+16)-base, end = b.indexOf(0,name);
     if (name < 0 || end < name || end-name > 240 ||
       b.toString('latin1',name,end).toLowerCase().replaceAll('\\','/') !== 'weapons/pistol/pistol') continue;
-    const block = u(b,i+20)-base+776+500;
-    if (id !== null || block < 0 || block+8 > size || u(b,block) !== 1) return null;
+    const weapon = u(b,i+20)-base, block = weapon+776+500;
+    if (pistol !== null || block < 0 || block+8 > size || u(b,block) !== 1) return null;
     const t = u(b,block+4)-base;
     if (t < 0 || t+276 > size) return null;
     // Check both the authored times and the compiled per-tick increments.
     const values = [[4,3.5],[8,3.5],[56,.5],[60,.2],[124,0],[128,Math.PI/90],[256,1/15],[260,1/6]];
     if (!values.every(([offset,value]) => Math.abs(b.readFloatLE(t+offset)-value) < 1e-6)) return null;
-    id = u(b,i+12);
+    pistol = {id:u(b,i+12),animations:pistolAnimations(b,base,weapon)};
   }
   if (tags.size >= 128) tags.clear();
-  tags.set(ref.sha256,id);
-  return id;
+  tags.set(ref.sha256,pistol);
+  return pistol;
 }
 
 // Read only the diagnostic directory and the uncapped pull table. A pull
 // is recorded even if no contact report exists for the round.
-async function rounds(read, part, tag) {
+async function rounds(read, part, tag, grenades) {
   const {base,size,h,slot,account} = part;
   let at = base+u(h,496), length = u(h,500);
   if (account?.length) {
@@ -63,7 +68,9 @@ async function rounds(read, part, tag) {
   if (offset !== length || !count || count > 540000) return [];
   const rows = await read(at+start,count*48), times = [];
   for (let i=0; i<rows.length; i+=48) {
-    if (u(rows,i+8) !== tag || rows[i+42] !== slot || rows[i+45]&2) continue;
+    if (rows[i+42] !== slot) continue;
+    if (rows[i+45]&2) { grenades.push(u(rows,i)); continue; }
+    if (u(rows,i+8) !== tag) continue;
     if (rows[i+40] || rows[i+41] || rows[i+43]) return [];
     times.push(u(rows,i));
   }
@@ -96,14 +103,18 @@ export async function hostFiringPoll(ref, read, protocol, rate) {
 // Film frames start at zero. CLOCK records map them to game_time_get(),
 // the clock used by both the input pipeline and the client's pull table.
 // Only a constant offset is safe: a jump would bridge unrecorded inputs.
-export async function pistolFirstTick({base, size, h, pad}, read) {
+export async function pistolFirstTick({base, size, h, pad}, read, observe) {
   const stream = {protocol:u(h,8), rate:u(h,12), frames:pad.count, client:true};
   let first = null, aligned = true;
   const ok = await scanHostNetwork(stream, (at,n) => {
     assert.ok(at >= 0 && at+n <= size);
     return read(base+at,n);
   }, (frame,kind,b,at,n) => {
-    if (kind !== 64 || frame >= pad.count) return;
+    if (frame >= pad.count) return;
+    if (kind !== 64) {
+      if (observe && (kind === 65 || kind === 69)) observe(frame,kind,b,at,n);
+      return;
+    }
     if (n !== 4) { aligned = false; return; }
     const tick = b.readInt32LE(at);
     if (frame === 0 && first === null) first = tick;
@@ -116,8 +127,8 @@ export async function pistolFirstTick({base, size, h, pad}, read) {
 
 export async function auditPistol(job, read, readMap, readHost) {
   if (!job.stable || !job.roster.length || !job.map) return [];
-  const tag = await standardPistol(job.map, readMap);
-  if (tag == null) return [];
+  const pistol = await pistolDefinition(job.map, readMap);
+  if (!pistol) return [];
   const standalone = job.client_slot != null;
   let timing;
   const result = await inputProfiles(job, read, async part => {
@@ -132,7 +143,8 @@ export async function auditPistol(job, read, readMap, readHost) {
     for (let i=0; i<pad.events.length; i+=16) {
       if (pad.events[i+4] || pad.events[i+5] !== pad.events[5]) return null;
     }
-    const times = await rounds(read, part, tag);
+    const grenades = [];
+    const times = await rounds(read, part, pistol.id, grenades);
     if (!times.length) return null;
     if (!timing) {
       const poll = await hostFiringPoll(standalone ? job.host_film : job.film,
@@ -140,9 +152,12 @@ export async function auditPistol(job, read, readMap, readHost) {
       timing = {protocol, rate, poll};
     }
     if (timing.protocol !== protocol || timing.rate !== rate || timing.poll == null) return null;
-    const first = await pistolFirstTick(part,read);
+    const inventory = rule === 'hardcore' ? null : pistolInventory(slot,pistol.id);
+    const first = await pistolFirstTick(part,read,inventory?.observe);
     if (first === null) return null;
-    return measurePistol(pad,mode,rate,timing.poll,rule,times,true,first);
+    const actions = inventory &&
+      await pistolActions(part, read, first, times, grenades, pistol.animations, inventory.equipped);
+    return measurePistol(pad,mode,rate,timing.poll,rule,times,true,first,actions);
   });
   const seats = result.filter(r => result.filter(p=>p.slot === r.slot).length === 1);
   // Preserve the original summaries even for pathological recordings that

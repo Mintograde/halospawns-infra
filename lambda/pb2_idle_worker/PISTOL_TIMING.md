@@ -51,8 +51,39 @@ the sampled time off covers the error *at release*, rounding the necessary
 recovery up to a simulation tick. Time from the new press to actual fire can
 rebuild error. A pair with no release contributes a negative margin, and is
 also counted separately. Uncertain controller intervals cannot contribute
-until the upper and lower error bounds agree. The estimate cannot reconstruct
-a weapon switch, reload or every blocked firing state.
+until the upper and lower error bounds agree.
+
+## Trigger input and weapon state
+
+For spread, read the original player's primary trigger from the client FTCK
+actions at the recorded clock. These already include polling and input delay.
+Zero-player frames repeat the preceding actions. Use PAD3 for physical pressure,
+thresholds, hold durations, independent shot alignment and the fallback when
+the action stream is unavailable or misaligned. Stop using the action stream
+if the recorded player slot disappears. Keep the Hardcore timing path unchanged.
+
+In PB2, `unit_update` marks busy animations and melee. In `weapon_update`,
+that flag or a positive ready timer suppresses firing input. The shot uses
+the error **before** the tick's update. The pistol can still build error during
+ordinary cooldown or magazine reload. Never zero the ramp at every burst.
+
+The client timing data lacks the final weapon flags. Infer blocked input before
+an opening shot from actual grenade releases, weapon selection changes and
+melee edges, bounded by the selected map's first-person animation lengths
+plus one full recovery. Leave the previous shot's firing cycle intact and
+require room for a full recovery before the opener. For delayed weapon
+selection at respawn, match the new carried pistol to its first inventory.
+The trace and burst masks show estimated effective trigger input. Raw
+pressure stays visible during a block. Unobserved or interrupted animations
+can still affect estimates outside the verified films.
+
+A local comparison on 2026-12-24 replayed 328 original controller recordings
+from 272 PB2 Beta 9 NHE matches at 30 or 120 Hz. Of 37,981 measured follow-ups,
+the previous pressure model disagreed with the native firing limit on 138,
+including seven of its 115 estimates at 2 degrees. The corrected model matched
+all 37,981 at the stored 1/120 ramp precision with the same shot IDs. This
+check covers these films only. The wire format is unchanged. Existing records
+require a separate historical correction to change their stored values.
 
 ## Extra spread when firing
 
@@ -64,8 +95,9 @@ plus `rebuilt`. Both histograms are empty for MCC Hardcore.
 
 Multiply the key by 2/120 degrees for NHE or 1.8/120 for stock. The result
 is the estimated increase in the cone half-angle above the respective
-0 or 0.2 degree floor. It describes possible deviation from aim. The trigger
-trace cannot determine the bullet trajectory or whether the shot hit.
+0 or 0.2 degree floor. It describes possible deviation from the firing
+direction after autoaim. The trigger trace cannot determine the bullet
+trajectory or whether the shot hit.
 
 The API stores the new histogram separately by audit lease and seat. To
 backfill, verify the selected source, film and map hashes, rerun this same
@@ -105,3 +137,41 @@ The scheduled pass runs every two minutes. The four-seat Hang 'Em High
 engine comparison matched all 739 minimum versus above-minimum classifications
 and 737 exact modeled angles. The remaining two differed by 1/30 degree
 after a one-tick delay at the start of a burst.
+
+### Dev firing-action correction on 2026-12-24
+
+Worker 20 uses worker 19 as its base. Only the pistol reader and timing
+modules changed and the action reader was added. The published ZIP has SHA-256
+`3316c941c9f686ef1afeae60157fccf53b87c758e7767df43a8abf547ffb051c`.
+API 473 (`5173bc6`) and the dev site (`8e4dffd`) read and explain these
+estimates. The public schema and the worker completion contract are unchanged.
+
+Both worker versions ran against the same verified bytes for all 5,853
+previously measured games across 62 maps. Of those films, 5,819 matched
+local files and 34 came from pinned dev object versions. The other 1,299
+completed source audits had no pistol measurements. The old package reproduced
+the effective summaries, trace hashes and burst bounds, including the earlier
+clock and polling corrections. The shot clocks for all 3,631,149 rounds in
+18,975 player recordings were unchanged.
+
+The backfill selected 5,262 changed games and 17,231 changed traces.
+Firing angles changed on 9,176 common follow-ups in 2,646 games. Recorded
+actions resolved 48 previously unclear pairs and revealed multiple releases
+on 10 others. Measured follow-ups went from 2,432,888 to 2,432,926 and
+the number at two degrees went from 6,114 to 5,866. The full-sample mean
+went from 0.123219 to 0.122341 degrees. These figures include every measured
+game category. Profiles and rankings retain their own eligibility filters.
+
+The active dev traces matched the native comparison on all 36,429 eligible
+follow-ups, including 129 corrections. Four unstable-roster games accounted
+for the remaining 1,552 local-only checks. The dev charts showed the corrected
+limits for the four original shots. Both ranking responses matched fresh
+calculations for all 233 default entries and 997 filter summaries.
+
+The API migration `20261224020000_pb2_pistol_action_corrections.sql` stages
+summaries, burst bounds and changed traces under the original audit leases.
+An activation row keyed by the ZIP digest selects the complete set and
+invalidates both ranking snapshots. For rollback, deselect that digest before
+restoring worker 19 or rolling back readers. Keep the migration, staged
+corrections and original leases. Deselecting the batch does not change
+new audits completed by worker 20. See the API's `docs/pistol-timing.md`.
