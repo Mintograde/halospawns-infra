@@ -299,6 +299,8 @@ def grenade_rows(inputs, raw, world):
         r = dict(kind="throw", type=f["kind"], slot=f["slot"], at=path[0], t=t,
                  path=path, blast=path[-1] if end is not None else None,
                  attached=f["attached"], moved=[], hits=[], kills=0)
+        if f.get("thrower_z") is not None:
+            r["thrower_z"] = f["thrower_z"]
         rows.append(r)
         if end is not None:
             flights[end].append(r)

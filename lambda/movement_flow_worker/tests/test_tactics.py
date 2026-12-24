@@ -155,11 +155,16 @@ class TacticsTests(TestCase):
 
     def test_cohort_preserves_roles_and_strips_game_specific_fields(self):
         e, raw = fixture()
+        flight = dict(kind="frag", start=170, end=197, slot=0, attached=False,
+                      path=[[1, 0, .6], [4, 0, 3]])
+        raw["throws"] = [dict(flight, thrower_z=0), dict(flight, slot=None, thrower_z=None)]
         fields = {}
         def publish(rows, schema):
             fields[schema.split(".")[-1]] = rows
             return {"rows": len(rows)}
         game = tactics.game_product(raw, e, 1, True, publish)
+        self.assertEqual(fields["grenades"][0]["thrower_z"], 0)
+        self.assertNotIn("thrower_z", fields["grenades"][1])
         command = Mock(return_value={"games": [
             {"product": game, "winner": 0, "slots": [[0, 0], [1, 1], [2, 1]]},
             {"product": None}], "next": None})
@@ -173,6 +178,11 @@ class TacticsTests(TestCase):
         self.assertEqual(len(fields["spawns"]), 1)
         self.assertEqual(fields["threats"][0]["side"], [1, False])
         self.assertEqual(fields["threats"][0]["other"], [0, True])
+        throw = fields["grenades"][0]
+        self.assertEqual(throw["thrower_z"], 0)
+        self.assertEqual(throw["at"], flight["path"][0])
+        self.assertEqual(throw["blast"], flight["path"][-1])
+        self.assertEqual(throw["path"], flight["path"])
         for rows in fields.values():
             for row in rows:
                 self.assertFalse(set(row) & {"t", "index", "slot", "victim"})

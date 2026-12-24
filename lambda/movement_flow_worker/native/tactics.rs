@@ -45,6 +45,7 @@ fn tactical_distance(a: Location, b: Location) -> f64 {
 struct Throw {
     start: usize,
     slot: Option<usize>,
+    thrower_z: Option<f64>,
     kind: &'static str,
     path: Vec<Location>,
     #[serde(skip)]
@@ -228,14 +229,20 @@ impl Tactics {
                     };
                     pos = tactical_location(std::array::from_fn(|i| pos[i] + origin[i]));
                 }
-                let mut flight = prior.unwrap_or_else(|| Throw {
-                    start: t,
-                    slot: owner.and_then(|h| owners.get(&h).map(|p| p.0)),
-                    kind,
-                    path: vec![pos],
-                    last: pos,
-                    attached: false,
-                    end: None,
+                let mut flight = prior.unwrap_or_else(|| {
+                    // The sparse player series can miss this frame. Pin the owner's
+                    // body height now, before the grenade or player changes floors.
+                    let thrower = owner.and_then(|h| owners.get(&h));
+                    Throw {
+                        start: t,
+                        slot: thrower.map(|(slot, _)| *slot),
+                        thrower_z: thrower.map(|(_, body)| body[2]),
+                        kind,
+                        path: vec![pos],
+                        last: pos,
+                        attached: false,
+                        end: None,
+                    }
                 });
                 flight.attached |= parent.is_some();
                 if t - flight.start > self.rate * 8 || tactical_distance(pos, flight.last) > 2. {
@@ -343,6 +350,15 @@ mod tactical_tests {
     use serde_json::json;
 
     fn tick(grenade: Option<(i32, f64)>, equipment: bool) -> DecodedValue {
+        player_tick(grenade, equipment, 10, 0.)
+    }
+
+    fn player_tick(
+        grenade: Option<(i32, f64)>,
+        equipment: bool,
+        body: i32,
+        z: f64,
+    ) -> DecodedValue {
         let mut objects = Vec::new();
         if let Some((parent, x)) = grenade {
             objects.push(json!({"tag_name":"weapons\\plasma grenade\\plasma grenade",
@@ -354,8 +370,8 @@ mod tactical_tests {
                 "x":1,"y":0,"z":0}));
         }
         let value = json!({"game_type":2,"objects":objects,
-            "players":[{"player_index":0,"team":0,"object_ref":10,
-                "player_object_data":{"x":1,"y":0,"z":0,"health":1,
+            "players":[{"player_index":0,"team":0,"object_ref":body,
+                "player_object_data":{"x":1,"y":0,"z":z,"health":1,
                     "weapons":[{"tag_name":"weapons\\rocket launcher\\rocket launcher","object_id":19}]}}]});
         let mut writer = BinaryWriter::new();
         write_value(&mut writer, &value).unwrap();
@@ -386,7 +402,30 @@ mod tactical_tests {
             assert_eq!(result.throws.len(), 1);
             let throw = &result.throws[0];
             assert_eq!((throw.start, throw.end, throw.slot), (2, Some(4), Some(0)));
+            assert_eq!(throw.thrower_z, Some(0.));
             assert_eq!(throw.path, vec![[1., 0., 1.], [1.5, 0., 1.]]);
+        }
+    }
+
+    #[test]
+    fn only_the_owner_on_the_release_frame_sets_the_throw_height() {
+        for (body, expected) in [(10, Some(-0.125)), (11, None)] {
+            let mut reader = Tactics::new(br#"{"ticks":[]}"#.as_slice(), 120).unwrap();
+            for (i, frame) in [
+                tick(None, false),
+                tick(Some((10, 0.)), false),
+                player_tick(Some((-1, 1.)), false, body, -0.125),
+                player_tick(Some((-1, 1.5)), false, 10, 3.),
+                tick(None, false),
+            ]
+            .iter()
+            .enumerate()
+            {
+                reader.observe(frame, i, Some(i as f64)).unwrap();
+            }
+            let throw = &reader.observations.throws[0];
+            assert_eq!(throw.thrower_z, expected);
+            assert_eq!(throw.path[0][2], 1.);
         }
     }
 

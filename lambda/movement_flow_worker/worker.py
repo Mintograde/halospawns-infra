@@ -196,7 +196,7 @@ def game_products(job, directory, formats):
         options["VersionId"] = source["version"]
     source_revision = (job["revision"].removesuffix(".paths1").removesuffix(".situations1")
                        .removesuffix(".score1").removesuffix(".tactics1").removesuffix(".tactics2")
-                       .removesuffix(".tactics3"))
+                       .removesuffix(".tactics3").removesuffix(".tactics4"))
     source_hash, _, recipe = source_revision.partition(".")
     require(HASH.fullmatch(source_hash), "invalid source hash")
     playback = source["playback"] or {"tick_rate": 30, "source_tick_rate": 30}
@@ -229,7 +229,7 @@ def game_products(job, directory, formats):
 
     def inputs(fmt):
         if fmt == "tactics":
-            return [tactics.SCHEMA, "tactics3", evidence, job["tactical"]]
+            return [tactics.SCHEMA, "tactics4", evidence, job["tactical"]]
         return job["score_evidence"] if fmt == "score" else evidence if fmt == "situations" else None
     exact = {fmt: "games/products/" + fingerprint([fmt, source_hash, source["size_bytes"],
              source["manifest_sha256"], cache_clock(fmt), inputs(fmt)])

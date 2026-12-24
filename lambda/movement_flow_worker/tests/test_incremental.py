@@ -43,7 +43,7 @@ class IncrementalMovementTests(unittest.TestCase):
             read.return_value = b'{"games":1,"observed":1}'
             for base in ("b"*64, "b"*64 + ".recipe"):
                 job = dict(source=source, revision=base, tactical={"rate": 30})
-                worker.game_products(dict(job, revision=base+"."+digest+".tactics3"), "", ["tactics"])
+                worker.game_products(dict(job, revision=base+"."+digest+".tactics4"), "", ["tactics"])
                 tactical_key = read.call_args
                 worker.game_products(job, "", ["field"])
                 field_key = read.call_args
