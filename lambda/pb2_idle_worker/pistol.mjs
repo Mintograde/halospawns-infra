@@ -102,27 +102,57 @@ export async function hostFiringPoll(ref, read, protocol, rate) {
 
 // Film frames start at zero. CLOCK records map them to game_time_get(),
 // the clock used by both the input pipeline and the client's pull table.
-// Only a constant offset is safe: a jump would bridge unrecorded inputs.
-export async function pistolFirstTick({base, size, h, pad}, read, observe) {
+// A forward jump starts another run of frames. The ticks skipped between
+// runs have neither a pad sample nor a simulated action.
+export async function pistolClock({base, size, h, pad}, read, inventory) {
   const stream = {protocol:u(h,8), rate:u(h,12), frames:pad.count, client:true};
-  let first = null, aligned = true;
+  const jumps = [];
+  let first, offset, lastFrame = -1, valid = true;
   const ok = await scanHostNetwork(stream, (at,n) => {
     assert.ok(at >= 0 && at+n <= size);
     return read(base+at,n);
   }, (frame,kind,b,at,n) => {
-    if (frame >= pad.count) return;
+    if (!valid || frame >= pad.count) return;
     if (kind !== 64) {
-      if (observe && (kind === 65 || kind === 69)) observe(frame,kind,b,at,n);
+      if (inventory && (kind === 65 || kind === 69)) inventory.observe(frame,kind,b,at,n);
       return;
     }
-    if (n !== 4) { aligned = false; return; }
+    if (n !== 4) { valid = false; return; }
     const tick = b.readInt32LE(at);
-    if (frame === 0 && first === null) first = tick;
-    if (first === null || tick !== first+frame) aligned = false;
+    // Bound the entire remaining run before allocating by game tick. A
+    // backward or conflicting anchor cannot identify a unique shot frame.
+    if (tick < 1 || tick+pad.count-frame-1 > 540000) { valid = false; return; }
+    if (first === undefined) {
+      if (frame !== 0) { valid = false; return; }
+      first = offset = tick;
+    } else if (tick !== frame+offset) {
+      if (frame === lastFrame || tick < frame+offset) { valid = false; return; }
+      jumps.push({frame,tick});
+      inventory?.discontinuity();
+      offset = tick-frame;
+    }
+    lastFrame = frame;
   });
-  // The API's one-based shot and sample ticks are bounded, as are our arrays.
-  if (!ok || !aligned || first === null || first < 1 || first+pad.count-1 > 540000) return null;
-  return first;
+  if (!ok || !valid || first === undefined) return null;
+  return {first, end:offset+pad.count, jumps};
+}
+
+// Only single-seat PAD3 reaches this point. Source zero means unavailable,
+// so controller() breaks holds and polling latches, restarts both spread
+// bounds and splits chart spans instead of treating a hole as time off.
+export function timedPad(pad, {first, end, jumps}, shots) {
+  if (!jumps.length) return pad;
+  const count = end-first, samples = Buffer.alloc(count*pad.stride);
+  let frame = 0, tick = first, shot = 0;
+  for (const next of jumps) {
+    const gapStart = tick + next.frame - frame;
+    while (shot < shots.length && shots[shot] < gapStart) shot++;
+    if (shot < shots.length && shots[shot] < next.tick) return null;
+    pad.samples.copy(samples,(tick-first)*pad.stride,frame*pad.stride,next.frame*pad.stride);
+    ({frame,tick} = next);
+  }
+  pad.samples.copy(samples,(tick-first)*pad.stride,frame*pad.stride);
+  return {...pad, count, samples};
 }
 
 export async function auditPistol(job, read, readMap, readHost) {
@@ -153,11 +183,13 @@ export async function auditPistol(job, read, readMap, readHost) {
     }
     if (timing.protocol !== protocol || timing.rate !== rate || timing.poll == null) return null;
     const inventory = rule === 'hardcore' ? null : pistolInventory(slot,pistol.id);
-    const first = await pistolFirstTick(part,read,inventory?.observe);
-    if (first === null) return null;
+    const clock = await pistolClock(part,read,inventory);
+    if (!clock) return null;
+    const samples = timedPad(pad,clock,times);
+    if (!samples) return null;
     const actions = inventory &&
-      await pistolActions(part, read, first, times, grenades, pistol.animations, inventory.equipped);
-    return measurePistol(pad,mode,rate,timing.poll,rule,times,true,first,actions);
+      await pistolActions(part, read, clock, times, grenades, pistol.animations, inventory.equipped);
+    return measurePistol(samples,mode,rate,timing.poll,rule,times,true,clock.first,actions);
   });
   const seats = result.filter(r => result.filter(p=>p.slot === r.slot).length === 1);
   // Preserve the original summaries even for pathological recordings that

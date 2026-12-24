@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {controller, measurePistol, releaseMargin} from '../pistol-timing.mjs';
-import {auditPistol, hostFiringPoll, pistolFirstTick, standardPistol} from '../pistol.mjs';
+import {auditPistol, hostFiringPoll, pistolClock, standardPistol, timedPad} from '../pistol.mjs';
 import {applyInterruptions} from '../pistol-actions.mjs';
 
 function pad(presses, length=180, pipeline_ticks=4) {
@@ -11,11 +11,11 @@ function pad(presses, length=180, pipeline_ticks=4) {
     samples[off+12]=1;
     for (const [a,b,p=255] of presses) if (a<=t && t<b) samples[off+3]=p;
   }
-  return {samples,count:length,pipeline_ticks};
+  return {samples,count:length,pipeline_ticks,stride:14};
 }
 
 // Uncompressed FNET client records in a part at a nonzero match offset.
-function clock(records, capped=0) {
+function clock(records, capped=0, count=100) {
   const raw=Buffer.concat(records.map(([frame,tick,length=4])=>{
     const b=Buffer.alloc(8+length);
     b.writeUInt32LE(frame);
@@ -24,25 +24,77 @@ function clock(records, capped=0) {
     if (length>=4) b.writeInt32LE(tick,8);
     return b;
   }));
-  const h=Buffer.alloc(504), net=Buffer.alloc(56), count=100;
+  const h=Buffer.alloc(504), net=Buffer.alloc(56);
   [0x54454e46,2,32,records.length,raw.length,capped,1,24+raw.length,
     raw.length,raw.length,records[0][0],records.at(-1)[0],records.length,0]
     .forEach((v,i)=>net.writeUInt32LE(v,i*4));
   for (const [at,v] of [[0,0x314d4c46],[4,3],[8,9871],[12,120],[28,74],
     [44,count],[64,504],[448,504],[452,net.length+raw.length]]) h.writeUInt32LE(v,at);
   const base=536, b=Buffer.concat([Buffer.alloc(base),h,net,raw]);
-  return pistolFirstTick({base,size:b.length-base,h,pad:{count}},(at,n)=>b.subarray(at,at+n));
+  return pistolClock({base,size:b.length-base,h,pad:{count}},(at,n)=>b.subarray(at,at+n));
 }
 
-test('a client clock may start late but must advance one tick per recorded frame',async()=>{
-  assert.equal(await clock([[0,1]]),1);
-  assert.equal(await clock([[0,2]]),2);
-  assert.equal(await clock([[0,83],[15,98]]),83);
+test('only forward clock gaps can extend a client timeline, within the API tick bound',async()=>{
+  assert.deepEqual(await clock([[0,1]]),{first:1,end:101,jumps:[]});
+  assert.deepEqual(await clock([[0,83],[15,98]]),{first:83,end:183,jumps:[]});
+  assert.deepEqual(await clock([[0,2],[44,47],[45,48],[56,100],[56,100]]),
+    {first:2,end:144,jumps:[{frame:44,tick:47},{frame:56,tick:100}]});
+  assert.equal((await clock([[0,1],[99,540000]])).end,540001);
   for (const bad of [[[1,2]],[[0,0]],[[0,-1]],[[0,2,2]],[[0,2],[0,1]],
-    [[0,2],[44,47]],[[0,83],[20,101]],[[0,540000]]]) {
+    [[0,2],[0,3]],[[0,2],[3,6],[3,7]],[[0,2],[3,6],[5,7]],
+    [[0,83],[20,101]],[[0,540000]],[[0,2],[95,539997]],[[0,2],[5,6,3]]]) {
     assert.equal(await clock(bad),null);
   }
   assert.equal(await clock([[0,2]],1),null);
+});
+
+test('map multiple jumps without changing the firing phase or latching a missing press',async()=>{
+  const raw=pad([[1,4],[6,7],[8,10]],12,1);
+  const c=await clock([[0,4],[3,10],[7,17]],0,12);
+  assert.equal(timedPad(raw,await clock([[0,4]],0,12),[]),raw);
+  assert.equal(timedPad(raw,c,[5,9,17]),null); // A pull inside a hole is contradictory.
+  const mapped=timedPad(raw,c,[5,17]);
+  const state=controller(mapped,'xbox',120,30,c.first);
+  assert.equal(mapped.count,18);
+  assert.deepEqual([...state.pressure.slice(4)],[255,255,255,0,0,0,0,0,255,0,0,0,0,255,255,0,0,0]);
+  assert.equal(state.active.slice(4).join(''),'111000111100011111');
+  assert.equal(state.registered[5],1);
+  assert.equal(state.registered[10],0);
+  assert.equal(state.registered[17],1);
+  assert.equal(state.press[17],17);
+  assert.equal(state.thresholds[17],0);
+});
+
+test('no release, spread, hold or burst may bridge a gap, even when two shots are 300ms apart',async()=>{
+  const raw=pad([[32,49],[64,79],[100,124],[134,144]],160,0);
+  const c=await clock([[0,1],[45,50]],0,160);
+  const shots=[32,68,104,140], mapped=timedPad(raw,c,shots);
+  const state=controller(mapped,'cea',120,120);
+  assert.equal(state.error[32],0);
+  assert.equal(state.error[68],-1); // The earlier hold could have left any amount of error.
+  assert.equal(state.error[104],0);
+  assert.equal(releaseMargin(state,32,68),null);
+  assert.equal(releaseMargin(state,68,104),null);
+  const m=measurePistol(mapped,'cea',120,120,'nhe',shots,true);
+  assert.deepEqual(m.trace.shots,shots);
+  assert.equal(m.rapid,3);
+  assert.deepEqual(m.trace.pairs,[[3,10,0,4,0]]);
+  assert.deepEqual(m.spread,{'4':1});
+  assert.deepEqual(m.hold,{'10':1,'15':1,'24':1});
+  assert.equal(m.trace.spans[0][0]+m.trace.spans[0][3].length,46);
+  assert.equal(m.trace.spans[1][0],50);
+  assert.deepEqual(m.burst.shots.map(t=>t+m.burst.start),[104,140]);
+});
+
+test('a release during an unrecorded 30 Hz interval cannot establish a reset',async()=>{
+  const raw=pad([[8,15],[15,18],[24,26],[33,35]],50);
+  const c=await clock([[0,1],[14,17]],0,50);
+  const mapped=timedPad(raw,c,[8,17,26,35]);
+  const m=measurePistol(mapped,'cea',30,30,'stock',[8,17,26,35],true);
+  // Two held ticks add 16 units. One of the seven off ticks clears them.
+  assert.deepEqual(m.trace.pairs,[[3,28,24,0,0]]);
+  assert.deepEqual(m.hold,{'8':2});
+  assert.equal(m.trace.spans[1][0],17);
 });
 
 test('a late start preserves poll phase, shot ticks, spread, pressure and clip positions',()=>{

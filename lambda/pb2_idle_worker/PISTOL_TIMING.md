@@ -14,15 +14,15 @@ in format 3, Beta 6.1 through 9. It requires an aligned uncapped pad, one
 consistent trigger setting, known firing frequency and spread rule, an
 uncapped pull table and matching player, roster and client clocks. Thin RNET
 records retain the same inline clock messages. Duplicate and copied seats,
-clock jumps and ambiguous attribution are omitted. A short squeeze latched
+ambiguous attribution and invalid clocks are omitted. A short squeeze latched
 between polls can register even after the physical trigger comes up.
 
 The film numbers frames from zero. Its initial client CLOCK gives the game
 tick for frame zero, which can be greater than one. The pull account and
 the firing poll both use that game clock. Index each delivered pad sample
-at `initial CLOCK + frame`, leaving earlier ticks unknown. Keep native ticks
-for shots, spans and burst starts. Require a positive initial tick, a
-consistent mapping at every subsequent CLOCK and an end tick within the
+at the most recent CLOCK plus the number of frames since that anchor.
+Keep native ticks for shots, spans and burst starts. Require a positive
+initial tick, an unambiguous forward mapping and an end tick within the
 540,000 tick trace limit. Never interpolate across clock jumps.
 
 For historical recovery use the API's
@@ -175,3 +175,43 @@ invalidates both ranking snapshots. For rollback, deselect that digest before
 restoring worker 19 or rolling back readers. Keep the migration, staged
 corrections and original leases. Deselecting the batch does not change
 new audits completed by worker 20. See the API's `docs/pistol-timing.md`.
+
+### Forward client clock jumps on 2026-12-24
+
+Dev worker 21, ZIP SHA-256
+`d21abc8f6f8460cf9e2d16fd6d9005ea8e7fbcd31da27b501379c486fabc81ae`,
+uses worker 20's package with changes confined to the two pistol readers.
+Each forward CLOCK change starts a new contiguous run of delivered samples.
+Use game ticks for the firing poll, pad, action mask, pull table and chart.
+An FTCK repeat applies to a recorded frame only. Never put a release or a
+held sample into skipped time. Reject a pistol round in an unrecorded
+interval. The first known error after a gap requires the two extreme
+starting errors to converge. Measured pairs, holds, chart spans and example
+bursts cannot bridge missing input. Cadence still uses the actual shot times.
+
+The ready, throw and melee animation limits count recorded updates.
+An observed grenade release can still block a held trigger after a jump.
+Allow an inferred block only when a full recovery fits before the shot in
+the new run. Preserve prior firing cycles and the native polling phase.
+
+Both packages ran against identical selected film and map bytes in 426
+historical games. All 1,030 already measured seats reproduced their old
+results. Of 459 missing player recordings with jumps, 455 across 422 games
+passed the unchanged 95% registration check. Four remained below it.
+The reader measured 59,110 firing angles from 90,505 recovered rounds.
+It withheld eleven pairs that crossed a gap.
+
+Independent Beta 9 NHE playback verified 214 recordings at 30 and 120 Hz,
+with 13,929,239 frames and 116,183 world hashes. All 29,992 measured
+follow-ups matched the native firing cone, reset margin and residual
+error, including 19,372 after a gap. Six other playback attempts diverged
+from recorded world hashes and were excluded from this comparison. This
+comparison does not establish native agreement on other builds or rules.
+
+Use API migration `20261224030000_pb2_pistol_clock_gaps.sql`. Stage only
+missing slots with their source and map hashes, clock runs, summaries,
+traces and burst bounds. Verify both the staged results and the existing
+measurements before selecting the worker digest in
+`pb2_pistol_gap_releases`. For rollback, deselect that digest and restore
+worker 20. Preserve the schema, recovery records and earlier selections.
+New films use the normal pistol audit path.

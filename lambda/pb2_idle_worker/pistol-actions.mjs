@@ -50,13 +50,13 @@ export function pistolInventory(slot, tag) {
       }
     }
   }
-  return {observe,equipped};
+  return {observe, equipped, discontinuity() { created = null; }};
 }
 
 // A client film records the action consumed by the simulation. This already
 // includes the firing poll, latch and input delay. Keep the raw pad separately
 // for pressure, thresholds, physical holds and coverage checks.
-export async function pistolActions(part, read, first, shots, grenades, animations, equipped) {
+export async function pistolActions(part, read, clock, shots, grenades, animations, equipped) {
   const {base, size, slot, h, pad} = part;
   const start = h.readUInt32LE(68), end = h.readUInt32LE(48);
   if (h.readUInt32LE(20) !== 32 || h[125] !== slot || start < 504 || start >= end || end > size ||
@@ -65,13 +65,24 @@ export async function pistolActions(part, read, first, shots, grenades, animatio
   const file = {read:(buffer, offset, n, at) => ({
     bytesRead:packed.copy(buffer, offset, at, at+n)
   })};
-  const down = new Uint8Array(first+pad.count);
+  const {first, end:until, jumps} = clock;
+  const down = new Uint8Array(until);
+  const frameAt = jumps.length ? new Int32Array(until).fill(-1) : null;
   const interrupts = [];
   let flags = 0, weapon, unarmed, limit = down.length;
+  let jump = 0, tickOffset = first;
   await inspectTickBlocks(file, 0, packed.length, pad.count, (raw, offset, count) => {
     let pos = 0;
     for (let i = 0; i < count; i++) {
-      const p = pos+4, frame = offset+i, tick = first+frame;
+      const p = pos+4, frame = offset+i;
+      if (frame === jumps[jump]?.frame) {
+        // Zero-player frames still repeat the encoded flags. Skip the
+        // unrecorded ticks and never erase a prior run on respawn.
+        tickOffset = jumps[jump++].tick-frame;
+        if (weapon === -1) unarmed = tickOffset+frame;
+      }
+      const tick = tickOffset+frame;
+      if (frameAt) frameAt[tick] = frame;
       const length = raw.readUInt16LE(pos+1), players = raw[p+17];
       assert.ok(players <= 16 && length === 19+30*players && p+length <= raw.length &&
         raw[p] === 1 && raw.readUInt32LE(p+1) === frame && raw[p+length-1] === 3,
@@ -105,7 +116,7 @@ export async function pistolActions(part, read, first, shots, grenades, animatio
   if (animations) {
     // Use actual grenade releases, not attempted throws with no grenades.
     for (const tick of grenades) interrupts.push([tick,animations.grenade,'grenade']);
-    applyInterruptions(applied, shots, interrupts, h.readUInt32LE(12));
+    applyInterruptions(applied, shots, interrupts, h.readUInt32LE(12), jumps, frameAt);
   }
   return applied;
 }
@@ -114,24 +125,30 @@ export async function pistolActions(part, read, first, shots, grenades, animatio
 // suppresses trigger_firing while the ready timer runs. A reload by itself
 // does neither. The action stream does not contain the final weapon flags,
 // so infer a blocked lead-in only when the shot clock supports a full reset.
-export function applyInterruptions(down, shots, interrupts, hz) {
+export function applyInterruptions(down, shots, interrupts, hz, jumps = [], frameAt = null) {
   const frame = hz/30, cooldown = 9*frame, recovery = 6*frame;
   interrupts.sort((a,b) => a[0]-b[0]);
-  let prior = -Infinity, event = 0;
+  let prior = -Infinity, event = 0, jump = 0, startTick = 0;
   for (const shot of shots) {
     if (shot >= down.length) break;
+    // Weapon animations advance with recorded updates. A witnessed throw
+    // may still be busy after a clock jump, but the required recovery must
+    // fit entirely in this shot's uninterrupted run of inputs.
+    while (jump < jumps.length && jumps[jump].tick <= shot) startTick = jumps[jump++].tick;
+    const shotFrame = frameAt ? frameAt[shot] : shot;
     let throwUntil = -Infinity;
     while (event < interrupts.length && interrupts[event][0] < shot) {
       const [start, frames, kind] = interrupts[event++];
-      if (start <= prior || !frames) continue;
+      const startFrame = frameAt ? frameAt[start] : start;
+      if (startFrame < 0 || start <= prior || !frames) continue;
       // A weapon selected during a throw can start its ready timer only
       // after the throw. A melee instead cancels the preceding action.
-      const begin = kind === 'ready' ? Math.max(start,throwUntil) : start;
-      throwUntil = kind === 'grenade' ? start+frames*frame : -Infinity;
+      const begin = kind === 'ready' ? Math.max(startFrame,throwUntil) : startFrame;
+      throwUntil = kind === 'grenade' ? startFrame+frames*frame : -Infinity;
       // An interruption can affect residual error up to one full recovery
       // after its animation. Never erase buildup in the prior firing cycle.
-      const from = Math.max(start, prior+cooldown);
-      if (shot-from >= recovery && shot-begin <= frames*frame+recovery)
+      const from = Math.max(start, startTick, prior+cooldown);
+      if (shot-from >= recovery && shotFrame-begin <= frames*frame+recovery)
         down.fill(0, from, shot);
     }
     prior = shot;

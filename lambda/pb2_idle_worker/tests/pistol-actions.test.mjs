@@ -36,8 +36,8 @@ function film(...blocks) {
   h.writeUInt32LE(504,68);
   h[125]=1;
   const part={base,h,size:b.length-base,slot:1,pad:{count}};
-  return {b,h,decode:(shots,events=[],equipped=new Set())=>pistolActions(part,
-    (at,n)=>b.subarray(at,at+n),83,shots,events,{ready:35,melee:34,grenade:38},equipped)};
+  return {b,h,decode:(shots,events=[],equipped=new Set(),clock={first:83,end:83+count,jumps:[]})=>pistolActions(part,
+    (at,n)=>b.subarray(at,at+n),clock,shots,events,{ready:35,melee:34,grenade:38},equipped)};
 }
 
 test('read the original client trigger by slot, preserving repeats across blocks and the initial clock',async()=>{
@@ -50,6 +50,39 @@ test('read the original client trigger by slot, preserving repeats across blocks
   await assert.rejects(f.decode([85]),/FTCK checksum/);
   f.h[125]=0;
   assert.equal(await f.decode([85]),null);
+});
+
+test('frame repeats and equipment indices retain their game times across skipped ticks',async()=>{
+  const f=film([[2,0x800,-1],[0]],[[0],[0],[2,0x800,0],[2]]);
+  const clock={first:83,end:96,jumps:[{frame:2,tick:90},{frame:4,tick:94}]};
+  const bits=await f.decode([84,90,94],[],new Set(),clock);
+  assert.equal(bits.subarray(83).join(''),'1100000110010');
+  const equipped=await f.decode([84,94],[],new Set([3]),clock);
+  assert.equal(equipped.subarray(83).join(''),'1100000000010');
+  const inv=pistolInventory(1,303);
+  const object=Buffer.alloc(132), inventory=Buffer.alloc(64);
+  object[1]=1;
+  object[2]=1;
+  object.writeUInt32LE(101,4);
+  object.writeUInt32LE(303,8);
+  inventory.writeUInt32LE(101,8);
+  inv.observe(1,65,object,0,132);
+  inv.discontinuity();
+  inv.observe(3,69,inventory,0,64);
+  assert.equal(inv.equipped.size,0);
+});
+
+test('a throw can outlast a jump but cannot use missing ticks as recovery',async()=>{
+  const f=film([[2,0x800],...Array.from({length:40},()=>[0])]);
+  const clock={first:83,end:324,jumps:[{frame:2,tick:285}]};
+  const bits=await f.decode([320],[84],new Set(),clock);
+  assert.equal(bits[84],1);
+  assert.equal(bits[319],0); // 36 recorded updates since release, despite 236 game ticks.
+  assert.equal(bits[320],1);
+  const short=await f.decode([305],[84],new Set(),clock);
+  assert.equal(short[304],1); // Fewer than 24 recorded ticks for recovery.
+  const missing=await f.decode([320],[125],new Set(),clock);
+  assert.equal(missing[319],1); // No frame for the supposed release.
 });
 
 test('only witnessed throws, weapon selections and melee edges block the held trigger',async()=>{
