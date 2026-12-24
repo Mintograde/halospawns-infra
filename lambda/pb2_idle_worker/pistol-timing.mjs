@@ -3,7 +3,48 @@
 // The engine uses the current error for the shot BEFORE updating this tick.
 const add = (hist, key) => { hist[key] = (hist[key] ?? 0) + 1; };
 
-export function controller(pad, mode, hz, poll, firstTick = 1, actions = null) {
+// Beta 8/9 any_device_resolve clears the Xbox threshold BEFORE reading the
+// newly active pad. PAD3 calls both devices XInput and omits the port number.
+// Look for repeated transitions between two distinguishable stick encodings.
+// The native HID reader expands bytes by 257 (blampc_hid_pads.c). The other
+// observed encoding has an exact center and separate half-axis steps, with
+// Y complemented. Never classify a pad from the trigger or shot times.
+function stickEncoding(samples, at) {
+  let hid = true, centered = true;
+  for (let i=4; i<12; i+=2) {
+    const v = samples.readInt16LE(at+i);
+    if (v === -32768 || v === 32767) continue; // Shared endpoints.
+    if ((v+32768) % 257) hid = false;
+    const x = (i & 2) ? -1-v : v;
+    const onStep = x < 0 ? x % 256 === 0 : x % 258 === 0 || x % 258 === 257;
+    if (v !== 0 && !onStep) centered = false;
+    if (!hid && !centered) return 0;
+  }
+  return hid === centered ? 0 : hid ? 1 : 2;
+}
+
+function padChanges(pad, firstTick) {
+  const switches = [0,0,0];
+  let prior = 0, changes = null;
+  for (let i=0; i<pad.count; i++) {
+    const at = i*14;
+    if (pad.samples[at+12] !== 1 || pad.samples[at+13] & 1) {
+      prior = 0;
+      continue;
+    }
+    const current = stickEncoding(pad.samples, at);
+    if (!current) return null; // Unknown or ambiguous stream.
+    if (prior && current !== prior) {
+      changes ??= new Uint8Array(firstTick+pad.count);
+      changes[firstTick+i] = 1;
+      switches[current]++;
+    }
+    prior = current;
+  }
+  return switches[1] >= 2 && switches[2] >= 2 ? changes : null;
+}
+
+function controllerState(pad, mode, hz, poll, firstTick, actions, changes = null) {
   // Index by the same game tick as the polls and shots. Earlier ticks stay
   // inactive and cannot supply pressure, a release, or a known initial error.
   const n = firstTick+pad.count-1, period = hz / poll, step = 120 / hz;
@@ -22,6 +63,12 @@ export function controller(pad, mode, hz, poll, firstTick = 1, actions = null) {
     }
     pressure[t] = p;
     active[t] = 1;
+    // A pad switch only flushes the chasing threshold. It neither releases
+    // a held input nor clears the poll latch, cooldown or weapon error.
+    if (changes?.[t]) {
+      if (!threshold) changes[t] = 0;
+      threshold = 0;
+    }
     thresholds[t] = mode === 'xbox' ? threshold : mode === 'cea' ? 30 : 0;
     const hit = p > thresholds[t];
     if (mode === 'xbox') threshold = hit ? Math.max(threshold, p-32) : Math.min(threshold, p+64);
@@ -41,7 +88,24 @@ export function controller(pad, mode, hz, poll, firstTick = 1, actions = null) {
     lower = Math.max(0, Math.min(120, lower+delta));
     upper = Math.max(0, Math.min(120, upper+delta));
   }
-  return {pressure, down, registered, active, press, error, step, thresholds};
+  return {pressure, down, registered, active, press, error, step, thresholds, changes};
+}
+
+export function controller(pad, mode, hz, poll, firstTick = 1, actions = null, protocol = null) {
+  const base = controllerState(pad, mode, hz, poll, firstTick, actions);
+  if (mode !== 'xbox' || ![9848,9871].includes(protocol) || actions?.length !== base.down.length) return base;
+  const changes = padChanges(pad, firstTick);
+  if (!changes) return base;
+  const switched = controllerState(pad, mode, hz, poll, firstTick, actions, changes);
+  // Require independent support from the delivered actions across the
+  // recording, including polls outside pistol fights. No per-shot fitting.
+  let agreements = 0, conflicts = 0;
+  for (let t=firstTick; t<actions.length; t++) {
+    if ((t-pad.pipeline_ticks) % (hz/poll) || base.registered[t] === switched.registered[t]) continue;
+    if (switched.registered[t] === actions[t]) agreements++;
+    else conflicts++;
+  }
+  return agreements >= 2 && agreements > conflicts ? switched : base;
 }
 
 // The gap ends at the next registered press, even if the weapon cooldown
@@ -65,7 +129,7 @@ export function releaseMargin(state, a, b) {
 
 // Store only pressure and the registered trigger around pistol rounds. The
 // Xbox threshold is stateful, so each clip must start with the real seed.
-function pistolSpans({pressure, down, active, press, step, thresholds}, shots) {
+function pistolSpans({pressure, down, active, press, step, thresholds, changes}, shots) {
   const ranges = [], spans = [];
   let lastPress = 0;
   for (const t of shots) {
@@ -88,8 +152,9 @@ function pistolSpans({pressure, down, active, press, step, thresholds}, shots) {
     let t = start;
     while (t < limit) {
       if (!active[t]) { t++; continue; }
-      const first = t;
-      while (t < limit && active[t]) t++;
+      const first = t++;
+      // Consecutive spans carry a new threshold seed without a missing tick.
+      while (t < limit && active[t] && !changes?.[t]) t++;
       spans.push([first,thresholds[first],Buffer.from(pressure.subarray(first,t)).toString('base64'),
         down.subarray(first,t).join('')]);
     }
@@ -97,9 +162,9 @@ function pistolSpans({pressure, down, active, press, step, thresholds}, shots) {
   return spans;
 }
 
-export function measurePistol(pad, mode, hz, poll, rule, shots, withTrace = false, firstTick = 1, actions = null) {
+export function measurePistol(pad, mode, hz, poll, rule, shots, withTrace = false, firstTick = 1, actions = null, protocol = null) {
   if (!shots.length) return null;
-  const state = controller(pad, mode, hz, poll, firstTick, actions);
+  const state = controller(pad, mode, hz, poll, firstTick, actions, protocol);
   const {pressure, down, active, press, step} = state;
   const hold = {}, pace = {}, margin = {}, gap = {}, spread = {};
   const carry = new Map();
@@ -169,6 +234,11 @@ export function measurePistol(pad, mode, hz, poll, rule, shots, withTrace = fals
     best = score;
     burst = {start:left, shots:times.map(t=>t-left),
       pressure:[...pressure.subarray(left,right)], down:[...down.subarray(left,right)].join('')};
+    if (state.changes) {
+      const resets = [];
+      for (let t=left; t<right; t++) if (state.changes[t]) resets.push(t-left);
+      if (resets.length) burst.threshold_resets = resets;
+    }
   }
   return {mode, hz, poll, rule, rounds:shots.length, hold, maxed, pace, rapid, gap, margin, spread,
     carry:[...carry.values()], held, rebuilt, burst,

@@ -215,3 +215,57 @@ measurements before selecting the worker digest in
 `pb2_pistol_gap_releases`. For rollback, deselect that digest and restore
 worker 20. Preserve the schema, recovery records and earlier selections.
 New films use the normal pistol audit path.
+
+## Xbox threshold changes within a recording
+
+In Beta 8 and 9, `any_device_resolve` in `blampc_live_input.c` flushes
+the chasing trigger thresholds before reading the newly active pad.
+PAD3 records both paths as source 1 without a port identifier. The
+parser can infer some switches from the four original stick axes. The
+native HID reader expands bytes in steps of 257. A second observed
+encoding has an exact center, asymmetric half-axis steps and inverted Y.
+This distinction identifies an encoding change, not a physical device
+or a change of player.
+
+For an Xbox recording with complete action coverage, require unambiguous
+active samples, at least two transitions in each direction and a net
+improvement over the old rule across changed firing checks, including
+at least two corroborating polls. Evaluate the whole recording before
+checking the same 95% shot alignment requirement. Keep pressure, poll
+phase, pending edges, uninterrupted holds and weapon error continuous.
+The only state cleared at a switch is the chasing threshold. Inactive
+samples and missing clock ranges still interrupt the recording.
+
+Only a switch that changes the threshold starts an adjacent chart span
+with seed zero. A profile burst includes the native sample offsets in
+`threshold_resets` when needed. Neither the stick values nor hardware
+identifiers are exported. Update the API and chart readers before a
+worker release. New films use the scheduled pistol audit.
+
+The December 24 comparison covered 50 unresolved player recordings in
+49 matches. All 46 with the repeated encoding changes passed the original
+check. Raw registration improved from 7,158 to 7,941 of 7,967 shots.
+The remaining 26 shots still disagree with the reconstructed threshold.
+The game trace uses the actual recorded fire actions. All 121 other
+measured seats in those games were unchanged. Two additional already
+measured recordings with the same switching pattern went from 219 to
+227 aligned shots out of 227. Their holds and threshold traces changed
+while the measured firing angles and resets stayed the same.
+
+Native playback of the 46 recovered recordings matched 24,385 world
+hashes and all shot ticks. Of 5,316 follow-ups, 5,314 matched the native
+angle and 5,315 matched the reset classification. A repeated weapon update
+on one reload tick and an estimated grenade block ending four ticks late
+accounted for the two angle differences. The threshold change leaves the
+pre-existing action-based spread calculation unchanged.
+
+The dev backfill uses API migration
+`20261224040000_pb2_pistol_pad_changes.sql`, API `0e42232` and site
+`991d64d`. The scan of 12,477 already measured Xbox seats found just
+the two additional cases. Compare the candidate against worker 21 on
+identical source and map bytes, retaining every unchanged seat and the
+results of prior clock corrections. Stage the 48 affected summaries,
+burst bounds and changed traces under the candidate digest, then select
+the batch via `pb2_pistol_pad_releases`. Deselect that digest and restore
+worker 21 for rollback. Retain the compatible readers, migration and
+all previous observations.

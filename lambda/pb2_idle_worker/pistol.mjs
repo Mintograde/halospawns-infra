@@ -189,7 +189,7 @@ export async function auditPistol(job, read, readMap, readHost) {
     if (!samples) return null;
     const actions = inventory &&
       await pistolActions(part, read, clock, times, grenades, pistol.animations, inventory.equipped);
-    return measurePistol(samples,mode,rate,timing.poll,rule,times,true,clock.first,actions);
+    return measurePistol(samples,mode,rate,timing.poll,rule,times,true,clock.first,actions,protocol);
   });
   const seats = result.filter(r => result.filter(p=>p.slot === r.slot).length === 1);
   // Preserve the original summaries even for pathological recordings that

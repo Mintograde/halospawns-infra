@@ -337,6 +337,59 @@ test('use recorded firing actions without losing raw pressure alignment or inven
   assert.deepEqual(measurePistol(p,'cea',120,30,'nhe',[32,68],true,1,actions).spread,{});
 });
 
+function alternatingPads() {
+  const p=pad([[32,48],[68,69,24],[69,82],[102,103,15]]);
+  // Four port changes. The first and third occur during complete holds.
+  for (let t=1; t<=p.count; t++) {
+    const hid=t<36 || (t>=59 && t<74) || t>=99;
+    const axes=hid ? [128,-129,385,-386] : [0,511,-512,-258];
+    axes.forEach((v,i)=>p.samples.writeInt16LE(v,14*(t-1)+4+2*i));
+  }
+  const actions=new Uint8Array(p.count+1);
+  actions.fill(1,32,48).fill(1,68,84).fill(1,104,108);
+  return {p,actions};
+}
+
+test('Xbox pad changes reset the threshold while keeping holds, latches and weapon error',()=>{
+  const {p,actions}=alternatingPads();
+  const base=controller(p,'xbox',120,30,1,actions);
+  assert.equal(base.registered[68],0);
+  assert.equal(base.registered[104],0);
+  for (const protocol of [9848,9871]) {
+    const s=controller(p,'xbox',120,30,1,actions,protocol);
+    assert.equal(s.press[36],32);
+    assert.equal(s.press[68],68);
+    assert.equal(s.thresholds[58],64);
+    assert.equal(s.thresholds[59],0);
+    assert.equal(s.pressure[104],0);
+    assert.deepEqual(s.registered,actions);
+    assert.deepEqual(s.error,base.error);
+    const m=measurePistol(p,'xbox',120,30,'nhe',[32,68,104],true,1,actions,protocol);
+    assert.deepEqual(m.trace.spans.map(([t,seed])=>[t,seed]),[[10,0],[36,0],[59,0],[74,0],[99,0]]);
+    assert.deepEqual(m.burst.threshold_resets,[16,39,54,79]);
+    assert.deepEqual(m.hold,{14:1,16:1});
+    assert.deepEqual(m.spread,{0:2});
+    assert.equal(m.trace.spans.map(v=>v[3]).join(''),actions.slice(10,136).join(''));
+    assert.equal(measurePistol(p,'xbox',120,30,'nhe',[32,68,104,140],true,1,actions,protocol),null);
+  }
+});
+
+test('no inferred reset from one pad, unknown encoding, missing actions or an unsupported build',()=>{
+  const {p,actions}=alternatingPads();
+  for (const [protocol,mask] of [[9844,actions],[9871,null],[9871,actions.slice(0,120)],
+    [9871,controller(p,'xbox',120,30).registered]]) {
+    assert.equal(controller(p,'xbox',120,30,1,mask,protocol).changes,null);
+  }
+  for (const mode of ['cea','zero']) assert.equal(controller(p,mode,120,30,1,actions,9871).changes,null);
+  for (const value of [1234,32767]) {
+    const q={...p,samples:Buffer.from(p.samples)};
+    for (let i=4;i<12;i+=2) q.samples.writeInt16LE(value,i);
+    assert.equal(controller(q,'xbox',120,30,1,actions,9871).changes,null);
+  }
+  for (let i=0;i<p.count;i++) p.samples.fill(0,i*14+4,i*14+12);
+  assert.equal(measurePistol(p,'xbox',120,30,'nhe',[32,68,104],true,1,actions,9871),null);
+});
+
 test('melee or a queued draw can block firing, ordinary cooldown and reload retain buildup',()=>{
   const p=pad([[40,92]],120,0);
   function estimate(events) {
