@@ -54,8 +54,31 @@ override_data {
 run "publisher_disabled_by_default" {
   command = plan
   assert {
+    condition     = length(aws_cloudwatch_event_target.snapshot) == 0 && length(aws_lambda_function.preflight) == 0
+    error_message = "Dedicated jobs and the preflight handler are opt-in."
+  }
+  assert {
     condition     = length(aws_cloudwatch_event_target.homepage_snapshot) == 0 && length(aws_iam_role_policy.homepage_snapshot) == 0
     error_message = "The shared publisher must be explicitly enabled per environment."
+  }
+}
+run "isolated_refresh_and_preflight" {
+  command = plan
+  variables {
+    independent_snapshots_enabled = true
+    preflight_enabled             = true
+  }
+  assert {
+    condition = (
+      length(aws_cloudwatch_event_target.snapshot) == 3 &&
+      length(aws_lambda_permission.snapshot) == 3 &&
+      jsondecode(aws_cloudwatch_event_target.snapshot["player-aliases"].input) == { schema = "halospawns.playerAliases.v1" } &&
+      jsondecode(aws_cloudwatch_event_target.snapshot["series"].input).schema == "halospawns.seriesSnapshots.v1" &&
+      jsondecode(aws_cloudwatch_event_target.snapshot["pistol-rankings"].input).schema == "halospawns.pistolRankings.v1" &&
+      jsondecode(aws_iam_role_policy.alias_refresh[0].policy).Statement[0].Condition.StringEquals["events:source"] == local.alias_event_source &&
+      aws_lambda_function.preflight[0].memory_size == 128
+    )
+    error_message = "Use fixed job inputs and restrict the alias signal to the local event source."
   }
 }
 run "publisher_can_replace_only_the_homepage" {

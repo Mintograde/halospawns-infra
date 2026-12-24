@@ -124,6 +124,7 @@ locals {
     var.player_distribution_cache_enabled ? {
       PLAYER_DISTRIBUTION_CACHE_BUCKET = aws_s3_bucket.artifacts[0].bucket
     } : {},
+    var.independent_snapshots_enabled ? { ALIAS_REFRESH_EVENT_SOURCE = local.alias_event_source } : {},
     var.replay_clips_enabled ? { REPLAY_CLIPS_WORKER = "${local.replay_clips_name}:live" } : {},
     var.heatmap_response_cache_enabled ? {
       HEATMAP_RESPONSE_CACHE_BUCKET = aws_s3_bucket.artifacts[0].bucket
@@ -569,6 +570,10 @@ module "api" {
   lambda_alias_name    = module.app_lambda[0].alias_name
 
   routes = local.app_api_routes
+  preflight = var.preflight_enabled ? {
+    function_name = aws_lambda_function.preflight[0].function_name
+    invoke_arn    = aws_lambda_function.preflight[0].invoke_arn
+  } : null
 
   jwt_authorizer       = local.jwt_authorizer
   cors_allowed_origins = var.cors.allowed_origins

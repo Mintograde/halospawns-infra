@@ -66,6 +66,8 @@ components:
         workshop_maps_enabled: true
         movement_flow_enabled: true
         homepage_snapshot_enabled: true
+        independent_snapshots_enabled: true
+        preflight_enabled: true
         admin_reporting_enabled: true
         pb2_idle_enabled: true
         replay_clips_enabled: true
@@ -118,6 +120,8 @@ components:
             support_resource_auto_approve: true
         release:
           promote_configuration: true
+          lambda:
+            memory_mb: 1024
           updater_reserved_concurrent_executions: 1
           github:
             environment: dev

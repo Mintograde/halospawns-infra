@@ -59,6 +59,35 @@ resource "aws_apigatewayv2_integration" "lambda" {
   timeout_milliseconds   = 30000
 }
 
+variable "preflight" {
+  description = "Optional function for the unauthenticated OPTIONS proxy route."
+  type = object({
+    function_name = string
+    invoke_arn    = string
+  })
+  default = null
+}
+
+resource "aws_lambda_permission" "preflight" {
+  count         = var.preflight == null ? 0 : 1
+  statement_id  = "AllowGatewayPreflight"
+  action        = "lambda:InvokeFunction"
+  function_name = var.preflight.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.this.execution_arn}/*/OPTIONS/*"
+}
+
+resource "aws_apigatewayv2_integration" "preflight" {
+  count                  = var.preflight == null ? 0 : 1
+  api_id                 = aws_apigatewayv2_api.this.id
+  integration_type       = "AWS_PROXY"
+  integration_method     = "POST"
+  integration_uri        = var.preflight.invoke_arn
+  payload_format_version = "2.0"
+  timeout_milliseconds   = 3000
+  depends_on             = [aws_lambda_permission.preflight]
+}
+
 resource "aws_apigatewayv2_authorizer" "jwt" {
   count = var.jwt_authorizer == null ? 0 : 1
 
@@ -78,7 +107,7 @@ resource "aws_apigatewayv2_route" "this" {
 
   api_id             = aws_apigatewayv2_api.this.id
   route_key          = each.value.route_key
-  target             = "integrations/${aws_apigatewayv2_integration.lambda.id}"
+  target             = each.key == "OPTIONS /{proxy+}" && var.preflight != null ? "integrations/${aws_apigatewayv2_integration.preflight[0].id}" : "integrations/${aws_apigatewayv2_integration.lambda.id}"
   authorization_type = each.value.authorization_type
   authorizer_id      = each.value.authorization_type == "JWT" ? aws_apigatewayv2_authorizer.jwt[0].id : null
 
