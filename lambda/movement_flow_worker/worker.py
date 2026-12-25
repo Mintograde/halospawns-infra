@@ -18,6 +18,7 @@ from contextlib import ExitStack
 from itertools import batched
 from pathlib import Path
 from types import SimpleNamespace
+from uuid import UUID
 
 import boto3
 from botocore.exceptions import ClientError
@@ -407,7 +408,76 @@ def streaming_scope(lease, representation):
     return scope_product(lease, representation)
 
 
+def process_job(job):
+    count = 0
+    fmt = job.get("representation", "field")
+    leases = {fmt: job["lease"], **{c["representation"]: c["lease"] for c in job.get("companions", [])}}
+    try:
+        if job["kind"] == "scope" and fmt == "tactics":
+            products = {fmt: tactics.scope_product(job["lease"], command, read_field, publish)}
+        elif job["kind"] == "scope" and job.get("scope_id"):
+            products = {fmt: movement_rollup.cached_scope(job, command, S3, read_blob,
+                                                          publish_bytes, streaming_scope)}
+        elif job["kind"] == "scope":
+            products = {fmt: streaming_scope(job["lease"], fmt)}
+        else:
+            with tempfile.TemporaryDirectory() as directory:
+                try:
+                    products = game_products(job, directory, list(leases))
+                except Exception:
+                    if len(leases) == 1:
+                        raise
+                    # An invalid situation input must not hold up the ordinary trails.
+                    LOG.exception("Retrying grouped game formats independently")
+                    products = {}
+                    for name in leases:
+                        try:
+                            with tempfile.TemporaryDirectory() as single:
+                                products[name] = game_products(job, single, [name])[name]
+                        except Exception:
+                            LOG.exception("Movement game format %s failed", name)
+        # Make the Spawns tab ready before the remaining publication callbacks.
+        for name in sorted(products, key=lambda name: name != "tactics"):
+            product = products[name]
+            if product is not None:
+                command("complete", lease=leases[name], product=product,
+                        **({"representation": name} if name in ("situations", "score", "tactics") else {}))
+            del leases[name]
+            count += 1
+        if leases:
+            raise ValueError("some movement game formats failed")
+    except Exception:
+        for lease in leases.values():
+            command("retry", lease=lease, reason="build_failed")
+        LOG.exception("Movement build failed for lease %s", job["lease"])
+        raise
+    return count
+
+
+def queued_game(records):
+    # Batch size one lets Lambda retry the entire message on any error. Never
+    # fall through to catalog discovery for an invalid or duplicate delivery.
+    require(len(records) == 1 and records[0].get("eventSource") == "aws:sqs",
+            "expected one movement game notification")
+    message = json.loads(records[0]["body"])
+    require(isinstance(message, dict) and set(message) == {"schema", "game_id"}
+            and message["schema"] == "halospawns.movementGame.v1", "movement game schema")
+    game_id = str(UUID(message["game_id"]))
+    start = time.perf_counter()
+    job = command("claim_game", game_id=game_id)["job"]
+    if job is None:
+        LOG.info("Queued movement game %s has no due builds", game_id)
+        return {"processed": 0}
+    require(job["kind"] == "game" and job["game_id"] == game_id, "wrong queued game")
+    count = process_job(job)
+    LOG.info("Queued movement game %s completed %d formats in %.3fs",
+             game_id, count, time.perf_counter() - start)
+    return {"processed": count}
+
+
 def handler(event, context):
+    if "Records" in event:
+        return queued_game(event["Records"])
     count = 0
     restricted = "score" if event.get("score_only") else "situations" if event.get("situations_only") else None
     if event.get("tactics_only"):
@@ -426,43 +496,5 @@ def handler(event, context):
                           group_game_formats=True, include_score=True, include_tactics=True)["job"]
         if not job:
             break
-        fmt = job.get("representation", "field")
-        leases = {fmt: job["lease"], **{c["representation"]: c["lease"] for c in job.get("companions", [])}}
-        try:
-            if job["kind"] == "scope" and fmt == "tactics":
-                products = {fmt: tactics.scope_product(job["lease"], command, read_field, publish)}
-            elif job["kind"] == "scope" and job.get("scope_id"):
-                products = {fmt: movement_rollup.cached_scope(job, command, S3, read_blob,
-                                                              publish_bytes, streaming_scope)}
-            elif job["kind"] == "scope":
-                products = {fmt: streaming_scope(job["lease"], fmt)}
-            else:
-                with tempfile.TemporaryDirectory() as directory:
-                    try:
-                        products = game_products(job, directory, list(leases))
-                    except Exception:
-                        if len(leases) == 1:
-                            raise
-                        # An invalid situation input must not hold up the ordinary trails.
-                        LOG.exception("Retrying grouped game formats independently")
-                        products = {}
-                        for name in leases:
-                            try:
-                                with tempfile.TemporaryDirectory() as single:
-                                    products[name] = game_products(job, single, [name])[name]
-                            except Exception:
-                                LOG.exception("Movement game format %s failed", name)
-            for name, product in products.items():
-                if product is not None:
-                    command("complete", lease=leases[name], product=product,
-                            **({"representation": name} if name in ("situations", "score", "tactics") else {}))
-                del leases[name]
-                count += 1
-            if leases:
-                raise ValueError("some movement game formats failed")
-        except Exception:
-            for lease in leases.values():
-                command("retry", lease=lease, reason="build_failed")
-            LOG.exception("Movement build failed for lease %s", job["lease"])
-            raise
+        count += process_job(job)
     return {"processed": count}

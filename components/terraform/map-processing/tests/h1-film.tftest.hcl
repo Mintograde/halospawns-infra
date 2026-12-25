@@ -44,15 +44,17 @@ override_data {
       map_support_resource_resolve = "/v1/ingest/map-support-resources/resolve"
     }
     trusted_service_hmac_parameter_names = {
-      h1-film        = "/fixture/h1"
-      map-processing = "/fixture/maps"
-      map-rendering  = "/fixture/renderer"
-      workshop-maps  = "/fixture/workshop-hmac"
+      heatmap-processing = "/fixture/heatmaps"
+      h1-film            = "/fixture/h1"
+      map-processing     = "/fixture/maps"
+      map-rendering      = "/fixture/renderer"
+      workshop-maps      = "/fixture/workshop-hmac"
     }
     trusted_service_hmac_parameter_arns = {
-      h1-film        = "arn:aws:ssm:us-east-1:283279960672:parameter/fixture/h1"
-      map-processing = "arn:aws:ssm:us-east-1:283279960672:parameter/fixture/maps"
-      map-rendering  = "arn:aws:ssm:us-east-1:283279960672:parameter/fixture/renderer"
+      heatmap-processing = "arn:aws:ssm:us-east-1:283279960672:parameter/fixture/heatmaps"
+      h1-film            = "arn:aws:ssm:us-east-1:283279960672:parameter/fixture/h1"
+      map-processing     = "arn:aws:ssm:us-east-1:283279960672:parameter/fixture/maps"
+      map-rendering      = "arn:aws:ssm:us-east-1:283279960672:parameter/fixture/renderer"
     }
   } }
 }
@@ -86,6 +88,38 @@ run "foundation_has_no_intake_permissions_or_mapping" {
       aws_lambda_function.h1_film[0].reserved_concurrent_executions == 0
     )
     error_message = "Foundation must remain isolated."
+  }
+}
+run "movement_schedule_without_queue" {
+  command = plan
+  variables { movement_flow_enabled = true }
+  assert {
+    condition     = length(aws_sqs_queue.movement_games) == 0 && length(aws_lambda_event_source_mapping.movement_games) == 0
+    error_message = "Existing scheduled deployments must opt into game delivery."
+  }
+}
+run "movement_queue_keeps_scheduled_recovery" {
+  command = plan
+  variables {
+    movement_flow_enabled       = true
+    movement_game_queue_enabled = true
+  }
+  override_resource {
+    target          = aws_sqs_queue.movement_games[0]
+    override_during = plan
+    values          = { arn = "arn:aws:sqs:us-east-1:283279960672:halospawns-dev-movement-games" }
+  }
+  assert {
+    condition = (
+      aws_sqs_queue.movement_games[0].visibility_timeout_seconds == 2160 &&
+      aws_sqs_queue.movement_games_dlq[0].message_retention_seconds == 1209600 &&
+      aws_lambda_event_source_mapping.movement_games[0].batch_size == 1 &&
+      one(aws_lambda_event_source_mapping.movement_games[0].scaling_config).maximum_concurrency == 4 &&
+      aws_cloudwatch_event_rule.movement_flow[0].schedule_expression == "rate(2 minutes)" &&
+      length(aws_cloudwatch_metric_alarm.movement_games) == 2 &&
+      jsondecode(aws_iam_role_policy.movement_games[0].policy).Statement[0].Resource[0] == aws_sqs_queue.movement_games[0].arn
+    )
+    error_message = "Use single game deliveries, a bounded queue and the existing recovery poll."
   }
 }
 run "intake_is_wired_but_disabled" {

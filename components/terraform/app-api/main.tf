@@ -151,6 +151,9 @@ locals {
     local.replay_processing_queue_url == null ? {} : {
       REPLAY_PROCESSING_QUEUE_URL = local.replay_processing_queue_url
     },
+    length(data.aws_sqs_queue.movement_game) == 0 ? {} : {
+      MOVEMENT_GAME_QUEUE_URL = data.aws_sqs_queue.movement_game[0].url
+    },
     local.h1_film_api_environment,
     local.workshop_api_environment,
   ) : {}

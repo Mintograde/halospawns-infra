@@ -69,6 +69,10 @@ run "movement_field_delivery_and_callback" {
   command = plan
   variables { movement_flow_enabled = true }
   assert {
+    condition     = !contains(keys(local.app_lambda_environment), "MOVEMENT_GAME_QUEUE_URL")
+    error_message = "The API requires an explicit game queue dependency."
+  }
+  assert {
     condition = (
       one(local.movement_flow_api_routes).route_key == "POST /v1/ingest/movement-flow" &&
       one(local.movement_flow_api_routes).authorization_type == "NONE" &&
@@ -80,6 +84,35 @@ run "movement_field_delivery_and_callback" {
       ])
     )
     error_message = "Enable the trusted callback and read access to movement fields."
+  }
+}
+
+run "replay_completion_dispatches_only_to_movement_queue" {
+  command = plan
+  variables {
+    movement_flow_enabled = true
+    dependencies = {
+      state_bucket = "test-state"
+      state_keys   = { uploads_ingest = "dev/uploads-ingest/terraform.tfstate" }
+      queues       = { movement_game = "halospawns-dev-movement-games" }
+    }
+  }
+  override_data {
+    target = data.aws_sqs_queue.movement_game[0]
+    values = {
+      arn = "arn:aws:sqs:us-east-1:283279960672:halospawns-dev-movement-games"
+      url = "https://sqs.us-east-1.amazonaws.com/283279960672/halospawns-dev-movement-games"
+    }
+  }
+  assert {
+    condition = (
+      local.app_lambda_environment.MOVEMENT_GAME_QUEUE_URL == data.aws_sqs_queue.movement_game[0].url &&
+      toset(one([for s in data.aws_iam_policy_document.app_runtime[0].statement : s.actions
+      if s.sid == "SendMovementGames"])) == toset(["sqs:SendMessage"]) &&
+      toset(one([for s in data.aws_iam_policy_document.app_runtime[0].statement : s.resources
+      if s.sid == "SendMovementGames"])) == toset([data.aws_sqs_queue.movement_game[0].arn])
+    )
+    error_message = "The API may only dispatch to the configured queue."
   }
 }
 

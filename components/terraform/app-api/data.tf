@@ -302,6 +302,15 @@ data "aws_iam_policy_document" "app_runtime" {
   }
 
   dynamic "statement" {
+    for_each = data.aws_sqs_queue.movement_game
+    content {
+      sid       = "SendMovementGames"
+      actions   = ["sqs:SendMessage"]
+      resources = [statement.value.arn]
+    }
+  }
+
+  dynamic "statement" {
     for_each = local.replay_processing_queue_arn == null ? [] : [local.replay_processing_queue_arn]
 
     content {

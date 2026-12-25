@@ -44,7 +44,7 @@ module "movement_flow" {
   handler                        = "worker.handler"
   source_dir                     = "../../../lambda/movement_flow_worker/bootstrap"
   alias_name                     = "live"
-  timeout                        = 360
+  timeout                        = local.movement_worker_timeout
   memory_size                    = 3008
   ephemeral_storage_size         = 1024
   reserved_concurrent_executions = 12

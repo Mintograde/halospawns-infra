@@ -60,6 +60,47 @@ The scheduler gives tactical map updates the same priority as the preferred move
 
 The API returns one signed asset descriptor for the requested layer, coverage counts and registered backgrounds. The site checks length, SHA-256, schema and coordinate bounds before displaying it. Filter and pointer changes run locally. The client cancels stale requests. Large map layers use deterministic reservoir sampling, capped at 90,000 spawns, 100,000 threats, 14,000 item records and 24,000 grenade records. A 28 MiB JSON budget can reduce a sample further. The viewer reports the source and sample sizes before filtering and draws at most 160 paths at once. A large sampled layer describes the sample. Do not extrapolate the displayed totals to the entire map.
 
+## Immediate game builds in dev (December 25, 2026)
+
+Replay finalization sends the committed game ID to `halospawns-dev-movement-games`.
+The SQS mapping delivers one message per invocation of the live movement worker
+and permits four concurrent deliveries. The separate two-minute schedule
+continues to discover missed notifications, expired leases, changed sources
+and aggregate work. The worker's total reserved concurrency stays at 12.
+
+The trusted `claim_game` request resolves only that game's current visible
+source. It skips the catalog scan and global idle markers. A per-game
+transaction lock coordinates with scheduled claims. Each eligible format
+keeps its existing revision and lease, including the native digest for
+tactics. The worker shares one decode and completes tactics first. Duplicate
+notifications with no due work return successfully. If sending fails, the
+API logs a warning and preserves the committed replay. Failed deliveries
+retry through SQS, with four receives before dead-lettering.
+
+The Spawns tab needs teammate locations for Randoms given and the life rows
+for respawn duration. It checks pending data every five seconds while visible,
+stops when ready and keeps the current selection. The manual refresh remains.
+
+For a new environment, publish the compatible API and worker before enabling
+the consumer. Set `movement_game_queue_enabled` with `movement_flow_enabled`
+on map-processing. Apply that component before setting the app-api dependency
+`dependencies.queues.movement_game` to the queue name. The API only needs
+`sqs:SendMessage` on that queue. On rollback, remove the API queue dependency
+first, let delivery drain and disable the mapping before reverting either
+endpoint. Preserve the queues, leases, schedule and existing products.
+Watch `halospawns-dev-movement-games-age` (120 seconds) and
+`halospawns-dev-movement-games-dlq` (any visible messages).
+
+Worker 21, [API 478](https://github.com/Mintograde/halospawns-api/actions/runs/51788121324)
+and [site 622a04c](https://github.com/Mintograde/halospawns-svelte/actions/runs/51787684432)
+passed the dev checks. Eight notifications for completed games reached four
+overlapping workers and left all 40 build fingerprints unchanged. A local
+uncached run on game `2ab67d1b-c06d-4f1b-9c7d-ef1805ec7874` reproduced all
+five products, including the 87 respawns. Desktop and mobile Chrome used
+a simulated pending first response followed by the real dev data. The
+selected life and all 34 Randoms given appeared automatically. These checks
+do not measure latency for a new live upload.
+
 ## Rollout and verification
 
 For the upgrade from `.tactics3` to `.tactics4`, deploy the movement worker with thrower heights before switching the API revision. Otherwise an old worker could populate new leases without heights. The site supports both row shapes. Stage game and map products before switching if uninterrupted availability is required. The revision change selects fresh tactical builds and leaves prior generations intact. No new migration is needed. Roll back the API revision before reverting the worker.

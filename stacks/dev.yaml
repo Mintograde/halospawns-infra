@@ -90,6 +90,7 @@ components:
             map_rendering_dlq: map-rendering-dlq
             map_rendering_age_threshold_seconds: 300
             replay_processing: replays-processing-queue
+            movement_game: halospawns-dev-movement-games
         domain:
           name: api.dev.halospawns.com
           base_url: https://api.dev.halospawns.com
@@ -184,6 +185,7 @@ components:
       vars:
         render_clip_thumbnails: true
         movement_flow_enabled: true
+        movement_game_queue_enabled: true
         heatmap_rollup_worker:
           precomputed_enabled: true
         workshop_maps:

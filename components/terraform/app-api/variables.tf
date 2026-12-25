@@ -59,6 +59,7 @@ variable "dependencies" {
       map_rendering_dlq                   = optional(string)
       map_rendering_age_threshold_seconds = optional(number, 300)
       replay_processing                   = optional(string)
+      movement_game                       = optional(string)
     }), {})
   })
   default = {}
