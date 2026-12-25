@@ -5,6 +5,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {openMatchReplay} from '../h1_film/runtime/match-replay.mjs';
 import {packRuns, slicePoseRuns} from './pose.mjs';
 import {attachedTrack, clientInterval} from './perspective.mjs';
+import {cookoutReadings} from './cookout.mjs';
 import {clipKillFeed} from './feed.mjs';
 import {clipKillScores} from './scores.mjs';
 
@@ -70,17 +71,16 @@ async function readChunk(world, chunk, decode, withPoses = false) {
   return {ticks, poses};
 }
 
-function hostTickReader(world, decode) {
-  let cachedIndex = -1, ticks;
+function worldTickReader(world, decode, capacity = 1) {
+  const cache = new Map();
   return async frame => {
     const index = Math.floor(frame / frames);
     const chunk = world.manifest.chunks[index];
-    if (index !== cachedIndex) {
-      ticks = undefined;
-      ({ticks} = await readChunk(world, chunk, decode));
-      cachedIndex = index;
+    if (!cache.has(index)) {
+      if (cache.size === capacity) cache.delete(cache.keys().next().value);
+      cache.set(index, (await readChunk(world, chunk, decode)).ticks);
     }
-    return ticks[frame - chunk.firstTick];
+    return cache.get(index)[frame - chunk.firstTick];
   };
 }
 
@@ -96,13 +96,14 @@ async function playerNames(world, slots, decode) {
   return names;
 }
 
-async function selectWorld(job, readSource, codec, readObject) {
+async function openWorlds(job, readSource, readObject) {
   const {source} = job;
-  let host, hostWorld, clients = [], openClient;
+  let host, hostWorld, clients = [], openClient, match;
   if (source.manifest_sha256) {
-    const match = await openMatchReplay(readSource, source);
+    match = await openMatchReplay(readSource, source, {decompressZstd:unpack});
     [host, ...clients] = match.manifest.tracks;
     assert.ok(host.id === match.manifest.authoritative_track && host.verification.played_ticks === source.tick_count);
+    if (job.host_sha256) assert.equal(host.source_film_sha256, job.host_sha256);
     assert.equal(match.manifest.tick_rate, job.rate);
     openClient = track => {
       const entry = match.manifest.entries.find(e => e.id === track.world);
@@ -122,6 +123,11 @@ async function selectWorld(job, readSource, codec, readObject) {
       openClient = async track => openWorld(await readObject(track.artifact), track.artifact.size_bytes, track.frame_count, 5);
     }
   }
+  return {hostWorld, host, clients, openClient, match};
+}
+
+async function selectWorld(job, readSource, codec, readObject) {
+  const {hostWorld, host, clients, openClient} = await openWorlds(job, readSource, readObject);
   const fallback = {world:hostWorld, hostWorld, track_id:'host', player_slot:job.player_slot,
     pipeline:host?.pad?.pipeline_ticks, start:job.start, end:job.end};
   if (!job.player_name || !clients.length) return fallback;
@@ -144,36 +150,12 @@ async function selectWorld(job, readSource, codec, readObject) {
   return selected ?? fallback;
 }
 
-function victimAt(tick, slot) {
-  const players = tick?.players?.filter(p => p.player_index === slot);
-  return players?.length === 1 ? players[0] : null;
-}
-
-// The lethal tick is the completed world, after the damage code has cleared
-// camo. Read the last living host sample on the original clock. The salted
-// unit reference must still identify this victim on the frame of the kill.
-export async function readHeadshotCamo(job, readSource, codec) {
-  const {source, rate, candidates} = job;
-  const {hostWorld} = await selectWorld({source, rate}, readSource, codec);
-  const read = hostTickReader(hostWorld, codec.decodeReplayDeltaChunk);
-  const readings = [];
-  let previous = -1;
-  for (const {event_index, source_tick: tick, victim_slot: slot} of candidates) {
-    assert.ok(Number.isSafeInteger(tick) && tick >= previous && tick > 0 && tick < source.tick_count);
-    previous = tick;
-    const last = await read(tick - 1);
-    const hit = await read(tick);
-    assert.ok(last?.current_tick === tick - 1 && hit?.current_tick === tick, 'Host clock differs');
-    const before = victimAt(last, slot);
-    const after = victimAt(hit, slot);
-    const unit = before?.player_object_id;
-    const strength = before?.player_object_data?.camo_amount;
-    const sameBody = Number.isInteger(unit) && unit >= 0 && unit < 0xffffffff
-      && before.object_ref === unit && before.player_object_data?.object_id === unit
-      && after?.player_object_id === unit;
-    readings.push([event_index, sameBody && Number.isFinite(strength) && strength >= 0 && strength <= 1
-      ? strength : null]);
-  }
+export async function readHeadshotCamo(job, readSource, codec, combat) {
+  const {hostWorld, match, openClient} = await openWorlds(job, readSource);
+  // Neighbouring headshots can share a shield history across a chunk boundary.
+  const readHost = worldTickReader(hostWorld, codec.decodeReplayDeltaChunk, 2);
+  const readClient = async track => worldTickReader(await openClient(track), codec.decodeReplayDeltaChunk);
+  const readings = await cookoutReadings(job, {match, readHost, readClient, combat});
   return {lease:job.lease, readings};
 }
 
@@ -190,7 +172,7 @@ export async function cutClip(job, readSource, codec, readObject, combat) {
     if (job.feed_version === 2 && job.feed_events === null) slots.push(job.player_slot);
     const names = await playerNames(selected.hostWorld, slots, codec.decodeReplayDeltaChunk);
     const scores = job.feed_version === 2
-      ? await clipKillScores(job, hostTickReader(selected.hostWorld, codec.decodeReplayDeltaChunk)) : null;
+      ? await clipKillScores(job, worldTickReader(selected.hostWorld, codec.decodeReplayDeltaChunk)) : null;
     perspective.kill_feed = clipKillFeed(job, selected, names, scores);
     if (job.feed_version === 2) perspective.kill_feed_version = 2;
     // The existing clip pins this source and exact POV interval. Only its HUD

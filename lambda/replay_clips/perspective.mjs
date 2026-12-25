@@ -14,13 +14,31 @@ export function clientInterval(host, client, start, end, includeFrames = false) 
     if (server <= last) latest[Math.max(0, server - first)] = i;
   }
   if (latest[0] < 0 || last > maxServer) return null;
-  const clocks = [], frames = new Map();
-  let index = -1, low = Infinity, high = -Infinity;
+  const clocks = [];
+  let index = -1;
   for (let i = 0; i < latest.length; i++) {
     index = Math.max(index, latest[i]);
     const [local, server] = rows[index];
     const clock = Math.min(local + first + i - server, rows[index + 1]?.[0] ?? Infinity);
     clocks.push(clock);
+  }
+  const frames = clientClockFrames(client, clocks);
+  let previous = -1;
+  for (const clock of clocks) {
+    const frame = frames.get(clock);
+    if (frame === null || frame < 0 || frame < previous) return null;
+    previous = frame;
+  }
+  return {start: frames.get(clocks[0]), end: previous + 1,
+    ...(includeFrames ? {hostFrames: clocks.map(clock => frames.get(clock))} : {})};
+}
+
+// A linked trigger pull is already on the recorder's clock. Resolve it
+// directly, without round-tripping through a host alignment sample.
+export function clientClockFrames(client, clocks) {
+  const frames = new Map();
+  let low = Infinity, high = -Infinity;
+  for (const clock of clocks) {
     frames.set(clock, null);
     low = Math.min(low, clock);
     high = Math.max(high, clock);
@@ -34,14 +52,7 @@ export function clientInterval(host, client, start, end, includeFrames = false) 
       if (frames.has(clock)) frames.set(clock, frames.get(clock) === null ? segment.frame + clock - segment.game_tick : -1);
     }
   }
-  let previous = -1;
-  for (const clock of clocks) {
-    const frame = frames.get(clock);
-    if (frame === null || frame < 0 || frame < previous) return null;
-    previous = frame;
-  }
-  return {start: frames.get(clocks[0]), end: previous + 1,
-    ...(includeFrames ? {hostFrames: clocks.map(clock => frames.get(clock))} : {})};
+  return frames;
 }
 
 export async function attachedTrack(view, job, readObject) {

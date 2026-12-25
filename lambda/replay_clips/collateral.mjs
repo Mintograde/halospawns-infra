@@ -13,10 +13,10 @@ async function table(match, track, kind, name) {
 
 const only = rows => rows.length === 1 ? rows[0] : null;
 
-// Native client_pull evidence verifies the weapon and the shooter's discharge
-// for each death. Recover the original per-projectile index, which the native
-// zoom statistic doesn't retain. Host and client clocks need not agree.
-export function sharedPulls(candidates, {deaths, damage, verdicts}, {machine, owner, shots, pulls}) {
+// Recover the original pull for a credited sniper kill. The host's death
+// clock and the shooter's discharge clock need not agree. A collateral
+// additionally needs multiple distinct victims of the same projectile.
+export function sniperPulls(candidates, {deaths, damage, verdicts}, {machine, owner, shots, pulls}, minKills) {
   const result = new Map();
   if (!shots || !pulls || pulls.length > 65536 || machine < 0 || machine > 15
       || pulls.some((p, i) => i && p.client_tick < pulls[i - 1].client_tick)) return result;
@@ -32,7 +32,8 @@ export function sharedPulls(candidates, {deaths, damage, verdicts}, {machine, ow
     const lethal = damage.filter(d => d.host_tick === tick && d.attacker === owner && (d.flags & 1));
     const hit = only(lethal.filter(d => d.victim === victim));
     if (!death || death.credited !== owner || death.owner !== owner || (death.flags & 3)
-        || !hit || (hit.flags & 2) || hit.object !== death.object || hit.unit === -1) continue;
+        || !hit || (hit.flags & 2) || hit.object !== death.object || hit.unit === -1
+        || (kill.unit != null && (hit.unit >>> 0) !== kill.unit)) continue;
 
     // A weapon hit can be applied to its parent unit. Only allow that link
     // when the already verified native hit has a single possible verdict.
@@ -45,12 +46,12 @@ export function sharedPulls(candidates, {deaths, damage, verdicts}, {machine, ow
     const index = linkedPull(shot, pulls, true);
     const pull = index === null ? null : pulls[index];
     if (!pull || pull.owner !== owner || pull.flags || pull.trigger || pull.pellet
-        || pull.report_count < 2 || pull.client_tick > shot.client_tick) continue;
+        || pull.report_count < minKills || pull.client_tick > shot.client_tick) continue;
     if (!groups.has(index)) groups.set(index, []);
     groups.get(index).push({kill, hit, verdict:v.index});
   }
   for (const [index, rows] of groups) {
-    if (rows.length < 2 || rows.length > pulls[index].report_count
+    if (rows.length < minKills || rows.length > pulls[index].report_count
         || new Set(rows.map(r => r.verdict)).size !== rows.length
         || new Set(rows.map(r => r.hit.victim)).size !== rows.length
         || new Set(rows.map(r => r.hit.unit)).size !== rows.length
@@ -60,18 +61,10 @@ export function sharedPulls(candidates, {deaths, damage, verdicts}, {machine, ow
   return result;
 }
 
-export async function readCollateralPulls(job, readSource) {
-  const {source, candidates, lease} = job;
-  assert.ok(source.manifest_sha256 && source.s3_version_id);
-  const match = await openMatchReplay(readSource, source, {
-    decompressZstd: (bytes, size) => zstdDecompressSync(bytes, {maxOutputLength:size})
-  });
+export async function readSniperPulls(match, candidates, minKills) {
   const [host, ...clients] = match.manifest.tracks;
-  assert.equal(host.id, match.manifest.authoritative_track);
-  assert.equal(host.source_film_sha256, job.host_sha256);
-  assert.equal(host.verification.played_ticks, source.tick_count);
-  assert.equal(match.manifest.tick_rate, job.rate);
-  const indices = new Map();
+  const linked = new Map();
+  if (!clients.length) return linked;
   const ledger = {};
   for (const name of ['deaths', 'damage', 'verdicts']) {
     ledger[name] = await table(match, host, 'ledger', name);
@@ -87,12 +80,27 @@ export async function readCollateralPulls(job, readSource) {
           || header.readInt32LE(28) !== owner) continue;
       const machine = header.readInt32LE(24);
       const pulls = await table(match, client, 'client', 'pulls');
-      if (!pulls?.some(p => p.report_count >= 2)) continue;
+      if (!pulls?.some(p => p.report_count >= minKills)) continue;
       const shots = await table(match, client, 'client', 'shots');
-      for (const [event, index] of sharedPulls(candidates, ledger, {machine, owner, shots, pulls})) {
-        indices.set(event, index);
+      for (const [event, index] of sniperPulls(candidates, ledger, {machine, owner, shots, pulls}, minKills)) {
+        linked.set(event, {client, pull:pulls[index]});
       }
     }
   }
-  return {lease, readings:candidates.map(k => [k.event_index, indices.get(k.event_index) ?? null])};
+  return linked;
+}
+
+export async function readCollateralPulls(job, readSource) {
+  const {source, candidates, lease} = job;
+  assert.ok(source.manifest_sha256 && source.s3_version_id);
+  const match = await openMatchReplay(readSource, source, {
+    decompressZstd: (bytes, size) => zstdDecompressSync(bytes, {maxOutputLength:size})
+  });
+  const [host] = match.manifest.tracks;
+  assert.equal(host.id, match.manifest.authoritative_track);
+  assert.equal(host.source_film_sha256, job.host_sha256);
+  assert.equal(host.verification.played_ticks, source.tick_count);
+  assert.equal(match.manifest.tick_rate, job.rate);
+  const linked = await readSniperPulls(match, candidates, 2);
+  return {lease, readings:candidates.map(k => [k.event_index, linked.get(k.event_index)?.pull.index ?? null])};
 }

@@ -128,7 +128,7 @@ async function scanHighlights(context, replay_id, kind) {
   for (const job of jobs) {
     if (context.getRemainingTimeInMillis() < 90000) break;
     try {
-      results.push(await read(job, await objectReader(job.source), codec));
+      results.push(await read(job, await objectReader(job.source), codec, combat));
     } catch (error) {
       // A failed read leaves the scan pending for retry after its lease expires.
       console.error(kind, 'scan failed',job.source.sha256,error.name,error.message);

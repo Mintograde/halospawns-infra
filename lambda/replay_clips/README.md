@@ -108,13 +108,22 @@ stored with each manual clip.
 
 ### Cookouts
 
-A cookout is a credited sniper rifle headshot against an enemy at exactly
-`camo_amount = 1`. The native death and sniper ledgers must agree on the
-event. The host's completed kill tick already reflects damage, which clears
-camouflage. For a kill at source tick `t`, read the victim's strength at
-`t - 1` and check the same player slot and salted unit reference at `t`.
-Use the host even when the published clip plays from a client perspective.
-Fractional strength, absent data and ambiguous identities do not qualify.
+A cookout is a credited sniper rifle headshot against a fully camouflaged
+enemy whose shield was **not shimmering when the sniper fired**. The native
+death and sniper ledgers must agree. Damage clears camouflage, so for a kill
+at source tick `t` the host must show exactly `camo_amount = 1` at `t - 1`
+and the same player slot and salted unit reference at `t`. Fractional
+strength, absent data and ambiguous identities do not qualify.
+
+Only full-camo candidates need the shield check. When a verified embedded
+shooter recording links the lethal report to a unique trigger pull, check
+the victim in that recording immediately before the rifle fires. Otherwise
+use the host's matching sniper discharge, falling back to the last pre-hit
+frame when the host cannot link a discharge. The viewer's combat index
+reconstructs the yellow flare on that body at the recorded 30 or 120 Hz.
+A fresh shield hit restarts the two-second effect. A shield break clears it.
+An expired flare, a previous life and the killing round's own impact do
+not disqualify the shot.
 
 A cookout outside a verified award sequence produces a single highlight.
 Within a sequence it adds `cookout` to the highest award's clip. The kill
@@ -124,14 +133,23 @@ Retagging a published clip from the same generation preserves its share link,
 media and thumbnail. The gallery filter is `/clips?tag=cookout`.
 
 After ordinary discovery the scheduled worker claims up to 16 eligible scans
-and reads the host chunks covering the candidates. Claims pin the selected
+and reads the relevant host and shooter chunks. Claims pin the selected
 viewer and statistics generation. The API rechecks the lease, source and
 event order on completion. Failed reads become available after six minutes.
 To run just this pass for one replay, invoke the worker with
-`{"cookouts_only":true,"replay_id":"<replay UUID>"}`.
+`{"cookouts_only":true,"replay_id":"<replay UUID>"}`. This processes pending
+scans only. Publishing a new detector leaves completed scans and existing
+clips unchanged.
+
 Dev worker 11 requires API 427 or later and migration
 `20261217010000_clip_cookouts.sql`. To pause detection, restore worker 10
 and keep the schema and compatible readers for existing clips.
+
+On 2026-12-25 dev worker 15 added the shield check with API 478 unchanged.
+Of 121 automatic Cookouts, 117 still qualified and 116 were listed. The
+shooters' recordings showed visible flares in all four excluded kills.
+Three standalone clips were retired. One no-scope double kept its link,
+media and thumbnail. Restoring worker 14 would change future scans only.
 
 ### Collaterals
 

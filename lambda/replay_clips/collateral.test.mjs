@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {sharedPulls} from './collateral.mjs';
+import {sniperPulls} from './collateral.mjs';
 
 function fixture(gap = 0) {
   const candidates = [], deaths = [], damage = [], verdicts = [], shots = [];
@@ -18,7 +18,17 @@ function fixture(gap = 0) {
   return {candidates, ledger:{deaths, damage, verdicts}, client:{machine:1, owner:2, pulls, shots}};
 }
 
-const read = ({candidates, ledger, client}) => [...sharedPulls(candidates, ledger, client)];
+const read = ({candidates, ledger, client}, minKills = 2) => [...sniperPulls(candidates, ledger, client, minKills)];
+
+test('a single lethal report identifies the cookout shot without proving a collateral', () => {
+  const sample = fixture();
+  sample.candidates.pop();
+  sample.client.pulls[0].report_count = 1;
+  assert.deepEqual(read(sample, 1), [[7, 0]]);
+  assert.deepEqual(read(sample), []);
+  sample.client.shots[0].damage_tag++;
+  assert.deepEqual(read(sample, 1), []);
+});
 
 test('same original pull survives same-tick reports and an adjacent-tick weapon hit', () => {
   const same = fixture(), split = fixture(1);

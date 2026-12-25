@@ -36,10 +36,11 @@ test('trimming a pose run restarts both predictors and preserves a literal fallb
   ]);
 });
 
-function fixture(count, players = {}, marker = 0, revision = 2) {
+function fixture(count, players = {}, marker = 0, revision = 2, prepare) {
   const ticks = Array.from({length:count}, (_,i) => ({current_tick:i,game_time:i, game_type:2, game_engine_has_teams:false,
     players:Object.keys(players).length ? Object.entries(players).map(([slot, player]) =>
       ({...player,player_index:Number(slot),score:i + marker,x:i + marker})) : [{name:'Test',x:i + marker}]}));
+  prepare?.(ticks);
   let offset = 0;
   const parts = [], chunks = [];
   for (let firstTick=0; firstTick<count; firstTick+=2048) {
@@ -63,9 +64,45 @@ function fixture(count, players = {}, marker = 0, revision = 2) {
 }
 
 for (const rate of [30, 120]) {
+  test('cookouts exclude only active pre-shot shield flares across chunks at '+rate+' Hz', async () => {
+    const fire = 2050, expiry = fire - 2 * rate;
+    const slots = [0, 1, 2, 3, 4, 5, 6, 7];
+    const {body, ticks} = fixture(fire + 1, {}, 0, 2, rows => {
+      for (const tick of rows.slice(expiry - 1)) {
+        const f = tick.current_tick;
+        tick.players = slots.map(slot => {
+          const unit = 0xe1230042 + slot + (slot === 4 && f >= fire - 2 ? 65536 : 0);
+          const shields = [
+            f <= expiry ? 1 : 0.5,                  // one visible tick left
+            f < expiry ? 1 : 0.5,                   // exactly expired
+            f < fire ? 1 : 0.5,                     // killing shot itself
+            f < fire - 4 ? 1 : f < fire - 2 ? 0.5 : 0, // shield broke
+            f < fire - 4 ? 1 : 0.5,                 // previous life
+            0,                                      // health damage only
+            2 - (f - expiry) * 0.001,               // passive overshield decay
+            f === fire - 1 ? null : 1               // missing evidence
+          ][slot];
+          const health = slot === 5 && f >= fire - 2 ? 0.5 : 1;
+          return {player_index:slot, player_object_id:unit, object_ref:unit, player_object_data:{
+            object_id:unit, camo_amount:f < fire ? 1 : 0, shields, health, x:slot, y:0, z:0}};
+        });
+      }
+    });
+    const job = {lease:'lease', rate, source:{size_bytes:body.length,tick_count:ticks.length,world_revision:2},
+      candidates:slots.map(victim_slot => ({victim_slot, killer_slot:8, event_index:victim_slot, source_tick:fire}))};
+    const reads = [];
+    const read = (at,n) => { reads.push(at); return body.subarray(at,at+n); };
+    assert.deepEqual((await readHeadshotCamo(job,read,codec,combat)).readings,
+      [[0,null],[1,1],[2,1],[3,1],[4,1],[5,1],[6,1],[7,null]]);
+    assert.equal(reads.length, 4); // Header, manifest and two chunks shared by all headshots.
+    body[32 + body.readUInt32LE(16)] ^= 1;
+    await assert.rejects(readHeadshotCamo(job,read,codec,combat));
+  });
+
   test('cookouts use pre-hit host strength at the original '+rate+' Hz and verify the body', async () => {
     const unit = 0xe1230042;
-    const player = {player_object_id:unit,object_ref:unit,player_object_data:{object_id:unit,camo_amount:1}};
+    const player = {player_object_id:unit,object_ref:unit,player_object_data:{
+      object_id:unit,camo_amount:1,shields:1,health:1,x:0,y:0,z:0}};
     const {body,ticks} = fixture(5000, {0:player,1:{...player,player_object_data:{object_id:unit,camo_amount:0.99999994}}});
     const read = async (at,n) => body.subarray(at,at+n);
     const job = {lease:'lease',rate,source:{size_bytes:body.length,tick_count:ticks.length,world_revision:2},
@@ -75,7 +112,7 @@ for (const rate of [30, 120]) {
       if (result.firstTick === 2048) result.ticks[0].players[0].player_object_data = {camo_amount:0};
       return result;
     }};
-    assert.deepEqual(await readHeadshotCamo(job,read,decoded), {
+    assert.deepEqual(await readHeadshotCamo(job,read,decoded,combat), {
       lease:'lease',readings:[[6,1],[7,0.99999994],[8,null]]
     });
     const replaced = {...codec, decodeReplayDeltaChunk(data) {
@@ -83,15 +120,15 @@ for (const rate of [30, 120]) {
       if (result.firstTick === 2048) result.ticks[0].players[0].player_object_id++;
       return result;
     }};
-    assert.equal((await readHeadshotCamo(job,read,replaced)).readings[0][1],null);
+    assert.equal((await readHeadshotCamo(job,read,replaced,combat)).readings[0][1],null);
     const wrongClock = {...codec, decodeReplayDeltaChunk(data) {
       const result = codec.decodeReplayDeltaChunk(data);
       if (result.firstTick === 2048) result.ticks[0].current_tick++;
       return result;
     }};
-    await assert.rejects(readHeadshotCamo(job,read,wrongClock), /Host clock differs/);
+    await assert.rejects(readHeadshotCamo(job,read,wrongClock,combat), /Host clock differs/);
     body[32 + body.readUInt32LE(16)] ^= 1;
-    await assert.rejects(readHeadshotCamo(job,read,codec));
+    await assert.rejects(readHeadshotCamo(job,read,codec,combat));
   });
 }
 
