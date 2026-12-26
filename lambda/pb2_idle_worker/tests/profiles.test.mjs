@@ -33,6 +33,17 @@ test('copied host inputs never inherit recorder settings, unmatched and scripted
   assert.equal((await inspect(film([[2]],{client:true}),2))[0].recording,'client');
 });
 
+test('a complete original keyboard client reaches the pistol reader with its own seat',async()=>{
+  const job={stable:true,client_slot:2,roster:[{slot:2,name:'Alpha'}]};
+  for (const [copy,frames,expected] of [[false,2,1],[true,2,0],[false,3,0]]) {
+    const b=film([[2,2],[2,2]],{client:true,copy});
+    b.writeUInt32LE(frames,44);
+    const rows=await inputProfiles({...job,film:{size_bytes:b.length}},
+      (at,n)=>b.subarray(at,at+n),({pad})=>({source:pad.samples[12]}));
+    assert.deepEqual(rows,expected ? [{slot:2,name:'Alpha',source:2}] : []);
+  }
+});
+
 test('style requires complete original coverage and leaves public settings available on abstention',async()=>{
   const count=3600, b=film(Array.from({length:count},()=>[1]));
   b.writeUInt32LE(30,12); b.writeUInt32LE(count,44);

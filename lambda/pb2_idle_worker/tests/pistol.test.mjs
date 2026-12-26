@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {controller, measurePistol, releaseMargin} from '../pistol-timing.mjs';
+import {controller, measurePistol, pistolMode, releaseMargin} from '../pistol-timing.mjs';
 import {auditPistol, hostFiringPoll, pistolClock, standardPistol, timedPad} from '../pistol.mjs';
 import {applyInterruptions} from '../pistol-actions.mjs';
 
@@ -13,6 +13,70 @@ function pad(presses, length=180, pipeline_ticks=4) {
   }
   return {samples,count:length,pipeline_ticks,stride:14};
 }
+
+function keyboard(presses, length=180, pipeline=4) {
+  const p=pad(presses,length,pipeline);
+  for (let at=0;at<p.samples.length;at+=14) {
+    // Other bound controls, mouse deltas and the unused RT byte must
+    // neither fire the pistol nor appear in the exported samples.
+    p.samples.writeUInt16LE(0x1741 | (p.samples[at+3] ? 128 : 0),at);
+    p.samples[at+3]=93;
+    p.samples.writeInt16LE(1200,at+8);
+    p.samples[at+12]=2;
+    p.samples[at+13]=2;
+  }
+  return p;
+}
+
+test('mouse and keyboard use only the Fire binding and share the action-based firing model',()=>{
+  const clicks=[[32,57],[67,92],[101,128],[138,148]], shots=[32,68,104,140];
+  const p=keyboard(clicks);
+  assert.equal(pistolMode(p,shots,1),'mouse_keyboard'); // No controller settings.
+  const m=measurePistol(p,'mouse_keyboard',120,120,'nhe',shots,true);
+  const analog=measurePistol(pad(clicks),'zero',120,120,'nhe',shots,true);
+  assert.deepEqual(m,{...analog,mode:'mouse_keyboard',maxed:null});
+  assert.deepEqual(m.spread,{2:1,11:1,13:1});
+  const actions=controller(p,'mouse_keyboard',120,120).down;
+  actions.fill(0,67,68);
+  const measured=measurePistol(p,'mouse_keyboard',120,120,'nhe',shots,true,1,actions);
+  assert.equal(measured.trace.pairs[0][3],0);
+  assert.equal(measured.burst.pressure[67-measured.burst.start],255);
+  assert.equal(measured.burst.down[67-measured.burst.start],'0');
+  assert.equal(measurePistol(keyboard([]),'mouse_keyboard',120,120,'nhe',shots,true,1,actions),null);
+});
+
+test('a latched mouse tap stays one sample wide and continuous Fire counts once',()=>{
+  const p=keyboard([[34,35],[72,120]],160,1);
+  const m=measurePistol(p,'mouse_keyboard',120,30,'stock',[37,73,109],true);
+  assert.deepEqual(m.hold,{1:1,48:1});
+  assert.deepEqual(m.gap,{0:1,32:1});
+  assert.deepEqual(m.spread,{0:1,72:1});
+  assert.deepEqual(m.burst.pressure.slice(8,14),[0,255,0,0,0,0]);
+  assert.equal(m.burst.down.slice(9,17),'00011110');
+  assert.equal(m.maxed,null);
+  const flat=measurePistol(keyboard([[8,22]]),'mouse_keyboard',30,30,'hardcore',[8,17],true);
+  assert.deepEqual(flat.hold,{56:1});
+  assert.deepEqual(flat.trace.pairs,[[1,0,null,null,null]]);
+  assert.deepEqual(flat.spread,{});
+});
+
+test('mouse markers, menus, missing samples and controller intervals cannot bridge digital presses',()=>{
+  for (const [source,flags] of [[2,0],[2,3],[0,0],[1,0],[3,0]]) {
+    const p=keyboard([[32,44],[68,86],[104,120]]);
+    const set=t=>{p.samples[14*(t-1)+12]=source;p.samples[14*(t-1)+13]=flags;};
+    set(42);
+    const shots=[32,68,104];
+    assert.equal(pistolMode(p,shots,1),'mouse_keyboard');
+    const m=measurePistol(p,'mouse_keyboard',120,120,'nhe',shots,true);
+    assert.equal(m.rapid,2);
+    assert.deepEqual(m.hold,{18:1,16:1});
+    assert.deepEqual(m.trace.spans.map(s=>s[0]),[10,43]);
+    assert.deepEqual(m.trace.pairs,[[2,18,10,0,0]]);
+    set(68);
+    assert.equal(pistolMode(p,shots,1),null);
+    assert.equal(measurePistol(p,'mouse_keyboard',120,120,'nhe',shots),null);
+  }
+});
 
 // Uncompressed FNET client records in a part at a nonzero match offset.
 function clock(records, capped=0, count=100) {

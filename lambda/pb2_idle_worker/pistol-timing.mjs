@@ -3,6 +3,23 @@
 // The engine uses the current error for the shot BEFORE updating this tick.
 const add = (hist, key) => { hist[key] = (hist[key] ?? 0) + 1; };
 
+// PAD3 source 2 without the KBM flag is only a device marker. With it,
+// bit 7 is the bound Fire control, independent of the physical key/button.
+const mouseSample = (samples, at) => samples[at+12] === 2 && (samples[at+13] & 3) === 2;
+
+export function pistolMode(pad, shots, firstTick) {
+  // A player may use a pad outside pistol fights. Only call this a digital
+  // recording when every round has a delivered mouse/keyboard sample.
+  if (shots.length && shots.every(t => mouseSample(pad.samples, (t-firstTick)*pad.stride)))
+    return 'mouse_keyboard';
+  if (!pad.event_count || pad.events.readUInt32LE(0) !== 0) return null;
+  const mode = ['cea','xbox','zero'][pad.events[5]];
+  for (let i=0; i<pad.events.length; i+=16) {
+    if (pad.events[i+4] || pad.events[i+5] !== pad.events[5]) return null;
+  }
+  return mode ?? null;
+}
+
 // Beta 8/9 any_device_resolve clears the Xbox threshold BEFORE reading the
 // newly active pad. PAD3 calls both devices XInput and omits the port number.
 // Look for repeated transitions between two distinguishable stick encodings.
@@ -44,23 +61,30 @@ function padChanges(pad, firstTick) {
   return switches[1] >= 2 && switches[2] >= 2 ? changes : null;
 }
 
-function controllerState(pad, mode, hz, poll, firstTick, actions, changes = null) {
+function triggerState(pad, mode, hz, poll, firstTick, actions, changes = null) {
   // Index by the same game tick as the polls and shots. Earlier ticks stay
   // inactive and cannot supply pressure, a release, or a known initial error.
   const n = firstTick+pad.count-1, period = hz / poll, step = 120 / hz;
+  const digital = mode === 'mouse_keyboard';
   const pressure = new Uint8Array(n+1), down = new Uint8Array(n+1);
   // Keep the independent PAD3 alignment check even with recorded actions.
   const registered = actions ? new Uint8Array(n+1) : down;
   const active = new Uint8Array(n+1), error = new Int16Array(n+1).fill(-1);
   const press = new Int32Array(n+1), thresholds = new Uint8Array(n+1);
+  const latched = digital && period > 1 ? new Int32Array(n+1) : null;
   let threshold = 0, start = 0, pending = 0, held = 0, lower = 0, upper = 120;
   for (let t=firstTick; t<=n; t++) {
-    const at = (t-firstTick)*14, p = pad.samples[at+3];
-    if (pad.samples[at+12] !== 1 || pad.samples[at+13] & 1) {
+    const at = (t-firstTick)*14;
+    const available = digital ? mouseSample(pad.samples, at)
+      : pad.samples[at+12] === 1 && !(pad.samples[at+13] & 1);
+    if (!available) {
       threshold = start = pending = held = lower = 0;
       upper = 120;
       continue;
     }
+    // Use the endpoints of the existing trace scale for released/pressed.
+    // The separate down mask still follows the firing poll and game actions.
+    const p = digital ? (pad.samples[at] & 0x80 ? 255 : 0) : pad.samples[at+3];
     pressure[t] = p;
     active[t] = 1;
     // A pad switch only flushes the chasing threshold. It neither releases
@@ -81,6 +105,7 @@ function controllerState(pad, mode, hz, poll, firstTick, actions, changes = null
       pending = 0;
     }
     press[t] = start;
+    if (latched) latched[t] = held;
     registered[t] = Number(held !== 0);
     if (actions) down[t] = t < actions.length ? actions[t] : registered[t];
     if (upper === lower) error[t] = upper;
@@ -88,15 +113,15 @@ function controllerState(pad, mode, hz, poll, firstTick, actions, changes = null
     lower = Math.max(0, Math.min(120, lower+delta));
     upper = Math.max(0, Math.min(120, upper+delta));
   }
-  return {pressure, down, registered, active, press, error, step, thresholds, changes};
+  return {pressure, down, registered, active, press, latched, error, step, thresholds, changes};
 }
 
 export function controller(pad, mode, hz, poll, firstTick = 1, actions = null, protocol = null) {
-  const base = controllerState(pad, mode, hz, poll, firstTick, actions);
+  const base = triggerState(pad, mode, hz, poll, firstTick, actions);
   if (mode !== 'xbox' || ![9848,9871].includes(protocol) || actions?.length !== base.down.length) return base;
   const changes = padChanges(pad, firstTick);
   if (!changes) return base;
-  const switched = controllerState(pad, mode, hz, poll, firstTick, actions, changes);
+  const switched = triggerState(pad, mode, hz, poll, firstTick, actions, changes);
   // Require independent support from the delivered actions across the
   // recording, including polls outside pistol fights. No per-shot fitting.
   let agreements = 0, conflicts = 0;
@@ -168,7 +193,8 @@ export function measurePistol(pad, mode, hz, poll, rule, shots, withTrace = fals
   const {pressure, down, active, press, step} = state;
   const hold = {}, pace = {}, margin = {}, gap = {}, spread = {};
   const carry = new Map();
-  let prior = 0, maxed = 0, held = 0, rebuilt = 0, rapid = 0, aligned = 0;
+  let prior = 0, held = 0, rebuilt = 0, rapid = 0, aligned = 0;
+  let maxed = mode === 'mouse_keyboard' ? null : 0;
   const runs = [], pairs = [];
   let run = [];
   for (let j=0; j<shots.length; j++) {
@@ -177,14 +203,15 @@ export function measurePistol(pad, mode, hz, poll, rule, shots, withTrace = fals
     if (state.registered[b]) aligned++;
     // Count complete physical presses once under the recorded rule, even
     // when a continuous hold fired several rounds.
-    const start = press[b];
+    // A short click may have ended before the firing check. In that case
+    // measure the sampled press that was latched, never the stretched mask.
+    const start = state.latched?.[b] ?? press[b];
     if (start && start !== prior && active[start-1] && down[b]) {
-      let end = b, max = false;
+      let end = start;
       while (end < press.length && press[end] === start) end++;
       if (active[end]) {
-        for (let t=start; t<end; t++) if (pressure[t] === 255) max = true;
         add(hold, Math.min(60, (end-start)*step));
-        if (max) maxed++;
+        if (maxed !== null && pressure.subarray(start,end).includes(255)) maxed++;
       }
       prior = start;
     }

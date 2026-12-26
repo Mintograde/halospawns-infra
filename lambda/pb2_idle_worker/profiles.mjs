@@ -127,7 +127,7 @@ export async function inputProfiles(job, read, inspectClient = null) {
       if (!copy && /^[\w .:+()/\-]{1,63}$/.test(build)) settingsRow.build = build;
       const fullPad = pad.first_update === word(h,40) && pad.count === word(h,44);
       if (inspectClient) {
-        if (job.stable && fullPad && !copy && counts.controller && pad.seats === 1) {
+        if (job.stable && fullPad && !copy && pad.seats === 1) {
           const row = await inspectClient({base, size, h, slot, pad, settings, account});
           if (row) rows.push({slot, name:roster.get(slot), ...row});
         }

@@ -9,13 +9,53 @@ API must support that private protocol and have migration
 `docs/pistol-timing.md` describes the player response and histograms.
 
 The reader checks the selected map's actual pistol definition, including the
-compiled error steps. It accepts stable original single-seat controller records
+compiled error steps. It accepts stable original single-seat recordings
 in format 3, Beta 6.1 through 9. It requires an aligned uncapped pad, one
-consistent trigger setting, known firing frequency and spread rule, an
+consistent trigger setting for controllers, known firing frequency and spread rule, an
 uncapped pull table and matching player, roster and client clocks. Thin RNET
 records retain the same inline clock messages. Duplicate and copied seats,
 ambiguous attribution and invalid clocks are omitted. A short squeeze latched
-between polls can register even after the physical trigger comes up.
+between polls can register even after the player releases Fire.
+
+## Mouse and keyboard
+
+PAD3 source 2 with flag `0x02` records the bound controls. Bit 7 of
+`buttons` is Fire. It can be a mouse button or a key. The recording
+doesn't identify the physical switch. Require a non-menu sample with
+this flag at every pistol shot for mode `mouse_keyboard`. Other devices
+between shots, menu frames, marker-only records and missing ticks break
+continuity. Keep the existing controller check for other recordings.
+
+Use the same 95% independent poll alignment check, host rate, native
+shot clock and recorded action model as for a controller. Export only
+the Fire state as the two endpoints of the trace scale (0 or 255), with
+seed 0 and `maxed: null`. The registered mask can differ from the button.
+When a click ends before the next firing poll, count its sampled duration
+once if the latch fires a shot. Keep controller pressure statistics separate.
+NHE and stock support the existing spread estimates. Hardcore retains
+spacing, holds and release gaps.
+
+The December 26 local comparison used 1,480 selected match files with
+verified source and map hashes. It added 1,373 recordings in 1,245 games,
+including 1,134 games with a measured controller. All 3,780 controller
+results were identical. The digital poll matched 268,142 of 268,144 shots.
+Of the added recordings, 1,307 supplied 153,189 follow-up angles. The API
+validated the traces and the site decoded all 11,264,943 exported samples.
+These are sample counts before player or ranking filters.
+
+Independent Beta 8 and 9 NHE playback at 30 and 120 Hz matched 35,389
+world hashes and 11,847 shot clocks in 66 recordings. All 6,722 measured
+firing angles, margins and residual errors matched. One additional recording
+was excluded because three world hashes diverged. This
+check does not establish native agreement for other builds or spread rules.
+
+Release the compatible API and site before publishing the worker. For
+separately authorized history work, see the API's `docs/pistol-timing.md`
+and `20261226020000_pb2_pistol_mouse_keyboard.sql`. Preserve existing
+audits and corrections. No deployment or shared backfill was part of the
+local comparison.
+
+## Client clocks and firing polls
 
 The film numbers frames from zero. Its initial client CLOCK gives the game
 tick for frame zero, which can be greater than one. The pull account and
@@ -50,7 +90,7 @@ carries residual error across consecutive pulls. It counts a reset when
 the sampled time off covers the error *at release*, rounding the necessary
 recovery up to a simulation tick. Time from the new press to actual fire can
 rebuild error. A pair with no release contributes a negative margin, and is
-also counted separately. Uncertain controller intervals cannot contribute
+also counted separately. Uncertain input intervals cannot contribute
 until the upper and lower error bounds agree.
 
 ## Trigger input and weapon state

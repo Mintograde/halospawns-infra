@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {inputProfiles, readSettings} from './profiles.mjs';
 import {scanHostNetwork} from './host-network.mjs';
-import {measurePistol} from './pistol-timing.mjs';
+import {measurePistol, pistolMode} from './pistol-timing.mjs';
 import {pistolActions, pistolAnimations, pistolInventory} from './pistol-actions.mjs';
 
 const u = (b, i) => b.readUInt32LE(i);
@@ -166,36 +166,38 @@ export async function auditPistol(job, read, readMap, readHost) {
     const rate = u(h,12), protocol = u(h,8);
     if (![9839,9844,9848,9871].includes(protocol) || ![30,120].includes(rate) ||
         u(h,64) !== 504 || u(h,4) !== 3 || u(h,40) !== 0 || pad.flags & 19 ||
-        pad.locals !== (1<<slot) || !pad.event_count || u(pad.events,0) !== 0) return null;
-    const mode = ['cea','xbox','zero'][pad.events[5]];
+        pad.locals !== (1<<slot)) return null;
     const rule = {0:'nhe',1:'stock',2:'hardcore'}[settings.get('tuning')?.get('pistol_spread')];
-    if (!mode || !['nhe','stock','hardcore'].includes(rule)) return null;
-    for (let i=0; i<pad.events.length; i+=16) {
-      if (pad.events[i+4] || pad.events[i+5] !== pad.events[5]) return null;
-    }
+    if (!['nhe','stock','hardcore'].includes(rule)) return null;
     const grenades = [];
     const times = await rounds(read, part, pistol.id, grenades);
     if (!times.length) return null;
     if (!timing) {
       const poll = await hostFiringPoll(standalone ? job.host_film : job.film,
         standalone ? readHost : read, protocol, rate);
+      // A mismatched client cannot select the host clock for other seats.
+      if (poll == null) return null;
       timing = {protocol, rate, poll};
     }
-    if (timing.protocol !== protocol || timing.rate !== rate || timing.poll == null) return null;
+    if (timing.protocol !== protocol || timing.rate !== rate) return null;
     const inventory = rule === 'hardcore' ? null : pistolInventory(slot,pistol.id);
     const clock = await pistolClock(part,read,inventory);
     if (!clock) return null;
     const samples = timedPad(pad,clock,times);
     if (!samples) return null;
+    const mode = pistolMode(samples,times,clock.first);
+    if (!mode) return null;
     const actions = inventory &&
       await pistolActions(part, read, clock, times, grenades, pistol.animations, inventory.equipped);
     return measurePistol(samples,mode,rate,timing.poll,rule,times,true,clock.first,actions,protocol);
   });
   const seats = result.filter(r => result.filter(p=>p.slot === r.slot).length === 1);
-  // Preserve the original summaries even for pathological recordings that
-  // would exceed the synchronous Lambda invocation limit.
-  if (Buffer.byteLength(JSON.stringify(seats)) > 5*1024*1024) {
-    for (const seat of seats) delete seat.trace;
+  // Preserve existing controller charts when additional mouse traces would
+  // exceed the synchronous invocation budget. Always keep the summaries.
+  const oversized = () => Buffer.byteLength(JSON.stringify(seats)) > 5*1024*1024;
+  if (oversized()) {
+    for (const seat of seats) if (seat.mode === 'mouse_keyboard') delete seat.trace;
+    if (oversized()) for (const seat of seats) delete seat.trace;
   }
   return seats;
 }
