@@ -71,6 +71,12 @@ Across 1,151 qualifying games on 33 maps, all 98,815 teammate windows matched th
 
 Dev movement worker 10 is active on the two-minute schedule. The empty 15-minute launcher on Temple was the only pad removed by the ammunition check. Regenerating Temple's qualifying film reproduced its stored game bundle exactly. An early pilot completion failed on a PostgreSQL string function. The API corrected the lease check, all affected builds completed and the final scheduled poll was idle.
 
+## Match replay v10 recovery on November 23, 2026
+
+Dev movement worker 6 rejected all 45 selected v10 matches at the 64-byte header. Their public movement reads stayed pending while the two-minute schedule retried. Worker 7 recognizes `H1MV0010` and checks the four-digit magic against the numeric version for match versions 1–10. A v10 match with a capped client recording still supplies a verified host world.
+
+The worker rebuilt both movement representations for 45 games and caught up 18 aggregate scopes from the selected recordings. All 1,342 games and 320 scopes were current. The 372 distinct recovered game and aggregate files passed size, hash and row-count checks, and the 6,015 previously completed builds matched their original fingerprints. The hosted Chill Out Pro game went from pending to animated trails after using Refresh on the open page.
+
 ## Recorded-path release on November 18, 2026
 
 Dev API 293 (`5db5748`, CI `44444521311`) and movement worker 5 serve recorded paths for all 540 source games and all 298 aggregate scopes. The default PB2 2v2 cohort contains 356 games on 30 maps. The 2,293 new immutable products occupy 113.0 MiB compressed. The median populated all-player map is 382 KiB. The maximum is 959 KiB. PostgreSQL uses 1.68 MiB for all movement build generations and indexes.

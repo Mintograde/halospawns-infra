@@ -5,13 +5,41 @@
 Open the variant's Admin tab and look at **Replay compatibility**. Each row
 reports the active exporter's cache support and the current map approval for
 one registered Beta 7+ engine. An approval can become ineligible if the raw
-file, GLB, release or visibility changes. Retirement blocks automatic approval.
+file, release or visibility changes, or if the selected GLB has no matching
+review or authenticated re-export evidence. Retirement blocks automatic approval.
 Campaign and UI maps do not qualify for multiplayer playback.
 
 An approved map still needs to match the film. For a MAP1 recording this
 includes an exact verified Workshop revision. A scenario name and byte count
 alone cannot prove the Workshop download matches the standalone upload.
 A new film can wait for that association even if the map already says Approved.
+
+## Re-exporting maps used by H1 films
+
+Use the ordinary map reprocess flow from the retained original. As of dev API
+437, the API accepts a replacement GLB from the authenticated map processor
+when the same upload, original bytes and exact new model agree with its
+processing record. The original approval, raw S3 version and reviewed GLB
+hash remain the simulation identity. The admin review panel shows the current
+re-export hash separately. This applies to every existing engine approval.
+New engines still require their own approval or transfer.
+
+Before and after a bulk export, compare the eligible count per engine and
+preview a shared map on both the source and target engines. Check the retained
+version and both model hashes. Investigate missing evidence or changed raw
+bytes before retrying films. Repeating the Beta 4 approval transfer for already
+approved engines cannot resolve a model mismatch. See the API repository's
+`docs/h1film-map-review.md` for the exact checks and rollback behavior.
+
+On December 18, 2026, all 569 existing approvals across 133 maps became
+eligible again, including the same 70 PB2 maps on Betas 4 through 9.
+The [API release](https://github.com/Mintograde/halospawns-api/actions/runs/50385282467)
+and [admin display release](https://github.com/Mintograde/halospawns-svelte/actions/runs/50385462291)
+required no schema or film worker change. All 17 failed Beta 9 films
+processed on fresh tickets. The 17 host recordings passed 8,653 checks.
+Of 58 embedded client views, 50 verified and eight remained unavailable
+after independent simulation desyncs. All previous approvals, conversions,
+logical receipts and settings snapshots passed the history comparison.
 
 ## How to check a film
 

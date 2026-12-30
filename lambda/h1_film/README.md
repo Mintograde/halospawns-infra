@@ -1,5 +1,7 @@
 # H1 Film Worker
 
+The December 7 worker benchmark compares fresh film intakes with the dev release at 3,008 MiB. It measures both elapsed time and total execution time across the intake and perspective workers. The local report `WORKER_EXECUTION_PERFORMANCE.md` contains the measurements and reproduction steps.
+
 Dev worker `20261125-r2` encodes smaller replays at the existing tick and perspective fidelity. On 25 release films it saved 196.9 MB (8.75%). [Benchmarks, fidelity checks and release recipes](REPLAY_ENCODING_PERFORMANCE.md)
 
 Dev worker `20261123-r1` processes up to eight embedded perspectives per film in parallel. The AWS measurements cover nine-perspective Jaywalk and eight-perspective Dread FFA. [H1 film processing latency](WORLD_POOL.md)
