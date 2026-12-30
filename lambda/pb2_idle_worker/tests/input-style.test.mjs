@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
-import {measureInputStyle} from '../input-style.mjs';
+import {measureInputStyle, triggerTiming} from '../input-style.mjs';
 import {seatSamples} from '../profiles.mjs';
 
 function recording(hz, seconds=120, seats=2) {
@@ -51,4 +51,47 @@ test('mixed, short, idle, copied and marker-only keyboard streams abstain',()=>{
   assert.equal(read(p),null);
   for(let i=0;i<p.count;i++) {p.samples.fill(0,i*28,i*28+12); p.samples[i*28+12]=1;}
   assert.equal(read(p),null);
+});
+
+function pulses(widths, period = 36, hz = 120) {
+  const p = recording(hz, 120);
+  for (let t = 0; t < p.count; t++) p.samples[t * 28 + 3] = 30;
+  // The first down edge completes no cycle. The last starts an unfinished one.
+  [...widths, 1].forEach((width, i) => {
+    for (let j = 0; j < width; j++) {
+      p.samples[(1 + i * period + j) * 28 + 3] = j === 0 ? 31 : j === 1 ? 249 : 250;
+    }
+  });
+  return p;
+}
+
+test('uses raw seat pressure and lower quartile ranks, without crossing seats or modes', () => {
+  const widths = Array.from({length:32}, (_, i) => i + 1);
+  const p = pulses(widths);
+  const style = measureInputStyle(p, 0, 120, seatSamples(p, 0));
+  assert.deepEqual(style.trigger_timing, {
+    cycles:32, held:[8, 16, 24], released:[11, 19, 27], near_full:[6, 14, 22]
+  });
+  assert.equal(measureInputStyle(p, 1, 120, seatSamples(p, 1)).trigger_timing, undefined);
+  const slow = pulses(widths, 36, 30);
+  assert.equal(measureInputStyle(slow, 0, 30, seatSamples(slow, 0)).trigger_timing, undefined);
+  assert.equal(triggerTiming(pulses(widths.slice(1)), 0), null);
+});
+
+test('only complete uninterrupted 200–450 ms cycles contribute', () => {
+  const widths = Array(32).fill(10);
+  for (const n of [23, 24, 54, 55]) {
+    const timing = triggerTiming(pulses(widths, n), 0);
+    assert.equal(timing?.cycles, n === 24 || n === 54 ? 32 : undefined);
+  }
+  for (const at of [1, 7, 18, 36]) {
+    for (const [field, value] of [[12, 2], [12, 0], [13, 1]]) {
+      const p = pulses(widths);
+      p.samples[at * 28 + field] = value;
+      assert.equal(triggerTiming(p, 0), null);
+    }
+  }
+  const clipped = pulses(widths);
+  clipped.samples[3] = 255;
+  assert.equal(triggerTiming(clipped, 0), null);
 });

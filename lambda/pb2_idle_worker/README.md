@@ -1,9 +1,9 @@
 # PB2 idle game audits
 
-## Mid-game player links
+## Mid-game player links and series timing
 
-The scheduled `joins` task checks Beta 6–9 network games where the initial
-roster includes bots and the scoreboard has additional participants. It reads
+The scheduled `joins` task checks Beta 6–9 network games where the scoreboard
+has more participants than the initial roster. It reads
 the header and FNET section of the selected host film by exact S3 version.
 A human joining a running match turns on the remote-owner bit for their seat
 on the JOIN tick. A hosted refill bot can produce the same JOIN record without
@@ -11,6 +11,15 @@ that bit. Match each new handle to the exporter's next participant in physical
 seat order and check the name, including when a previous occupant quit.
 See `engines/beta3/roster.h` under `lambda/h1_film` and the pinned engine's
 `blampc_net_engine.c`, `blampc_net_universal_damage.c` and `blampc_film.c`.
+
+The API uses these checks to identify late human arrivals in bot games and
+to order public appearances for series detection. Migration
+`20261219010000_series_join_times.sql` adds bot-free games to the existing
+queue. The API checks the selected generation, film digest, slot, name and
+recording clock before using a join time. Unverified appearances retain the
+game start time. See the API's `docs/series-detection.md` for the historical
+queue fill and the separate host-forced restart rule. The dev rollout used
+worker 12 unchanged.
 
 Deploy the API migration `20261215020000_h1film_join_profiles.sql` and private
 `halospawns.h1FilmJoins.v1` handler before publishing this worker. The regular
@@ -80,6 +89,16 @@ Existing source audits keep their public settings during the scheduled refresh.
 Run `node --test lambda/pb2_idle_worker/tests/*.test.mjs` for coverage of both
 devices, split-screen, the recorded clock and the abstention rules. See the
 API's `docs/recorded-player-inputs.md` for the review and rollback contracts.
+
+The optional v2 `style.trigger_timing` field requires the compatible API reader
+and alias snapshot format 2 before the worker is published. At 120 Hz it reports
+only a count and three quartiles each for physical RT hold, release, and time
+near full pressure. The worker omits timings for fewer than 32 complete cycles.
+Only 24–54 tick intervals between successive presses qualify. Menus, source
+changes and recording boundaries break the sequence. The earlier whole-game
+occupancy metrics and input digest are unchanged. Retain the compatible reader
+on rollback and restore the previous worker first. Completed v2 sources are
+not reclaimed by the inputs schedule. See the API's `docs/trigger-timing-study.md`.
 
 ### Dev verification on November 26, 2026
 

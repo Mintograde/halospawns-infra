@@ -4,6 +4,43 @@ import {createHash} from 'node:crypto';
 const PAD = {a:0x1000, b:0x2000, x:0x4000, y:0x8000, l3:0x40, r3:0x80, white:0x100, black:0x200};
 const KEYS = {jump:1, use:4, switch:8, melee:16, throw:64, fire:128, crouch:1024, zoom:2048};
 
+// Physical RT on the 120 Hz pad clock. A cycle is one observed down edge to
+// the next, including the release between them. Never join across gaps.
+// Use the same pressure lines for every trigger mode and firing poll rate.
+export function triggerTiming(pad, seat) {
+  const held = [], released = [], full = [];
+  let previous = null, start = null, up = null, high = 0;
+  for (let i = 0; i < pad.count; i++) {
+    const at = (i * pad.seats + seat) * pad.stride;
+    if (pad.samples[at + 12] !== 1 || (pad.samples[at + 13] & 1)) {
+      previous = start = up = null;
+      continue;
+    }
+    const pressure = pad.samples[at + 3];
+    if (previous !== null && previous <= 30 && pressure > 30) {
+      // 200–450 ms between presses, independent of weapon, hits and game actions.
+      if (start !== null && up !== null && i - start >= 24 && i - start <= 54) {
+        held.push(up - start);
+        released.push(i - up);
+        full.push(high);
+      }
+      start = i;
+      up = null;
+      high = 0;
+    }
+    if (previous > 30 && pressure <= 30) up = i;
+    if (pressure >= 250) high++;
+    previous = pressure;
+  }
+  if (held.length < 32) return null;
+  const quartiles = ticks => {
+    ticks.sort((a, b) => a - b);
+    return [1, 2, 3].map(q => ticks[Math.floor(q * (ticks.length - 1) / 4)]);
+  };
+  return {cycles:held.length, held:quartiles(held), released:quartiles(released),
+    near_full:quartiles(full)};
+}
+
 export function measureInputStyle(pad, seat, hz, counts) {
   if (![30, 120].includes(hz) || pad.flags & (1 | 2 | 16)) return null;
   const total = counts.controller + counts.mouse;
@@ -72,6 +109,8 @@ export function measureInputStyle(pad, seat, hz, counts) {
   };
   buttons.forEach(([name], b) => { metrics[name + '_rate'] = 60 * hz * presses[b] / measured; });
   for (const key of Object.keys(metrics)) metrics[key] = Number(metrics[key].toFixed(3));
+  const timing = controller && hz === 120 ? triggerTiming(pad, seat) : null;
   return {method:controller ? 'controller' : 'mouse_keyboard', hz, samples:measured, metrics,
+    ...(timing ? {trigger_timing:timing} : {}),
     input_sha256:createHash('sha256').update(seatBytes).digest('hex')};
 }
