@@ -9,6 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { devNull } from 'node:os';
 import { adapterFor, readEnvelope } from './film.mjs';
+import { stageLegacyClient } from './bot-settings.mjs';
 import { resolveMap, selectProfile, selectExporter, validateRegistry, validateExporters } from './profiles.mjs';
 import { inspectEngine, resolveEngine, sha256 } from './engine-store.mjs';
 import { exportDiagnostics } from './export-diagnostics.mjs';
@@ -237,6 +238,16 @@ async function convertAttempt(options, opening) {
   const [stagedFilmHash, stagedMapHash] = await Promise.all([preparedMatch?.match.sha256 ?? sha256(stagedFilm), sha256(stagedMap)]);
   assert.equal(stagedFilmHash, filmHash, 'Film changed while staging');
   assert.equal(stagedMapHash, mapHash, 'Map changed while staging');
+  let clientLobby;
+  if (values['client-view']) {
+    const copy = join(work, 'network-client.h1film');
+    const count = await stageLegacyClient(stagedFilm, copy, envelope, profile.exporter_revision);
+    if (count) {
+      assert.deepEqual(await readEnvelope(copy, envelopeOptions), envelope, 'Client playback envelope differs');
+      playbackFilm = 'network-client.h1film';
+      clientLobby = {recorded_bots: count, playback_bots: 0, playback_sha256: await sha256(copy)};
+    }
+  }
   const stagingSeconds = (performance.now() - totalStarted) / 1000;
 
   const environment = Object.fromEntries(Object.entries(process.env)
@@ -281,6 +292,7 @@ async function convertAttempt(options, opening) {
     envelope: native.envelope, reference: values.reference,
     benchmark_mode: values['trusted-local'], timing: { preflight_staging_seconds: stagingSeconds },
     engine_profile: profile.id, export_contract: profile.export_contract,
+    ...(clientLobby ? {client_lobby: clientLobby} : {}),
     ...(values['candidate-registry'] ? { candidate_registry: true } : {}),
     ...(profile.exporter_revision === undefined ? {} : { exporter_revision: profile.exporter_revision }),
     ...(playback.embeddedClient&&compatibleClientBuild(envelope,profile,profile.exporter_revision)?{

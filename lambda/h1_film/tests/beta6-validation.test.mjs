@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
-import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {readEnvelope,verifyPlayback} from '../runtime/adapters/beta6-v3-120.mjs';
+import {stageLegacyClient} from '../runtime/bot-settings.mjs';
 import {fnv1a} from '../runtime/format3-codec.mjs';
 import {auditRoster,rosterAudit} from '../runtime/stats-roster.mjs';
 
@@ -81,7 +82,13 @@ test('Beta 6 network lobby bot settings do not add participants; local bots stil
 });
 
 test('Beta 6 network bot options retain count, skill, team and duplicate validation',async()=>{
-  await assert.rejects(read(fixture({client:true,bots:12})),/bot roster/);
+  for(const bots of [12,15]) {
+    const envelope=await read(fixture({client:true,bots,players:16}));
+    assert.equal(envelope.players,16);
+    assert.equal(envelope.bots,undefined);
+  }
+  await assert.rejects(read(fixture({client:true,bots:16})),/bot roster/);
+  await assert.rejects(read(fixture({network:false,bots:12,players:1})),/bot roster/);
   const cases=[
     ['[tuning]\nbots=3\nbot_skill=2\nbot_teams=auto\n',/bot count differs/],
     ['[tuning]\nbots=4\nbot_skill=4\nbot_teams=auto\n',/bot skill/],
@@ -89,6 +96,22 @@ test('Beta 6 network bot options retain count, skill, team and duplicate validat
     ['[tuning]\nbots=4\nbots=4\nbot_skill=2\nbot_teams=auto\n',/Duplicate/],
   ];
   for(const [settings,error] of cases)await assert.rejects(read(fixture({client:true,bots:4,settings})),error);
+});
+
+test('only the first Beta 6 exporter needs a separate playback copy for a saved client bot count',async()=>{
+  const bytes=fixture({client:true,bots:15});
+  await inspect(bytes,async path=>{
+    const envelope=await readEnvelope(path,{allowClientView:true});
+    const output=path+'.playback';
+    assert.equal(await stageLegacyClient(path,output,envelope,15),undefined);
+    assert.equal(await stageLegacyClient(path,output,envelope,14),15);
+    assert.deepEqual(await readFile(path),bytes);
+    assert.deepEqual(await readEnvelope(output,{allowClientView:true}),envelope);
+  });
+  await inspect(fixture({bots:4}),async path=>{
+    const host=await readEnvelope(path,{allowClientView:true});
+    assert.equal(await stageLegacyClient(path,path+'.playback',host,14),undefined);
+  });
 });
 
 test('Beta 6 counts closing client changes, excludes rules, and preserves the host boundary',async()=>{

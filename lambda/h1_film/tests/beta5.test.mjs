@@ -1,18 +1,21 @@
 import assert from 'node:assert/strict';
-import {mkdtemp,rm,writeFile} from 'node:fs/promises';
+import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import {readEnvelope} from '../runtime/film.mjs';
+import {stageLegacyClient} from '../runtime/bot-settings.mjs';
 import {readEnvelope as beta4} from '../runtime/adapters/beta4-v2-120.mjs';
 import {readEnvelope as beta5} from '../runtime/adapters/beta5-v2-120.mjs';
-function fixture(records = [[3,4],[9,0],[8,124],[10,32],[11,56],[12,20]]) {
-  const header=504,options=13152,text=Buffer.from('[tuning]\nbots = 0\n');
+function fixture(records = [[3,4],[9,0],[8,124],[10,32],[11,56],[12,20]], {bots,declared=bots??0,settings}={}) {
+  const header=504,options=bots===undefined?13152:13156;
+  const text=Buffer.from(settings??`[tuning]\nbots = ${declared}\nbot_skill = 2\nbot_teams = auto\n`);
   const stream=header+options+text.length,trailer=stream+10,net=trailer+24;
   const raw=Buffer.concat(records.map(([type,size])=>{const b=Buffer.alloc(8+size);b.writeUInt16LE(type,4);b.writeUInt16LE(size,6);if(type===3)b.writeUInt32LE(15,8);return b}));
   const b=Buffer.alloc(net+56+raw.length);
   const words={0:0x314d4c46,1:2,2:9818,3:120,4:options,5:32,6:4,7:42,11:1,12:trailer,13:120,14:1,15:100,16:header,17:stream,18:header,19:header+options,20:text.length,25:1,31:4};
   for(const [k,v] of Object.entries(words))b.writeUInt32LE(v,Number(k)*4);
+  if(bots!==undefined)b.writeUInt32LE(bots,header+13152);
   b.write('dread',128);b.write('Linux server',384);b.writeBigUInt64LE(1793303779n,464);
   text.copy(b,header+options);b.writeUInt32LE(0x314c5254,trailer);b.writeUInt32LE(1,trailer+4);
   b.writeUInt32LE(net,448);b.writeUInt32LE(56+raw.length,452);
@@ -38,6 +41,45 @@ test('client-view discovery requires explicit opt-in and excludes rule metadata'
     const e=await beta5(p,{allowClientView:true});
     assert.equal(e.recording_kind,'client-view');assert.equal(e.network.applications,2);
     assert.deepEqual(e.network.clocks,[{frame:0,game_tick:0}]);assert.equal(e.network.host,undefined);
+  });
+});
+test('Beta 5 separate clients retain their network roster with up to 15 saved bots',async()=>{
+  const client = options => {
+    const b=fixture([[64,4]],options);
+    b.writeUInt32LE(106,28);
+    return b;
+  };
+  const read = path => readEnvelope(path,{allowClientView:true});
+  for(const bots of [1,11,12,15]) await withFilm(client({bots}),async path=>{
+    await assert.rejects(readEnvelope(path),/flags/);
+    const envelope=await read(path);
+    assert.equal(envelope.recording_kind,'client-view');
+    assert.equal(envelope.players,4);
+    assert.equal(envelope.bots,undefined);
+    assert.deepEqual(envelope.network.clocks,[{frame:0,game_tick:0}]);
+  });
+  for(const bots of [0,16]) await withFilm(client({bots}),path=>assert.rejects(read(path),/bot roster/));
+  await withFilm(client({bots:15,declared:14}),path=>assert.rejects(read(path),/bot count differs/));
+  await withFilm(fixture(undefined,{bots:15}),path=>assert.rejects(read(path),/bot roster/));
+});
+
+test('Beta 5 playback clears only the validated client setting in a separate copy',async()=>{
+  const settings='[other]\r\nname=Å\r\nbots=15\r\n[tuning]\r\nBOTS = 15\r\nbot_skill=1\r\nbot_teams=auto\r\n';
+  const original=fixture([[64,4]],{bots:15,settings});
+  original.writeUInt32LE(106,28);
+  await withFilm(original,async path=>{
+    const output=path+'.playback';
+    const read = file => readEnvelope(file,{allowClientView:true});
+    const envelope=await read(path);
+    assert.equal(await stageLegacyClient(path,output,envelope,13),15);
+    assert.deepEqual(await readFile(path),original);
+    const expected=Buffer.from(original);
+    expected.writeUInt32LE(13152,16);
+    expected.write('0 ',expected.indexOf('BOTS = 15')+7);
+    assert.deepEqual(await readFile(output),expected);
+    assert.deepEqual(await read(output),envelope);
+    await assert.rejects(stageLegacyClient(path,output,envelope,13),{code:'EEXIST'});
+    assert.equal(await stageLegacyClient(output,path,await read(output),47),undefined);
   });
 });
 test('client-view discovery rejects missing clocks, unknown records and invalid fixed payloads',async()=>{

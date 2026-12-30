@@ -104,6 +104,27 @@ test('alternate client options require the reviewed recipe for the recorded rate
   await assert.rejects(check(60,54),/film layout/);
 });
 
+test('Beta 8 and 9 clients accept 15 saved bots with binary or text settings at either rate',async()=>{
+  for (const protocol of [9848,9871]) for (const rate of [30,120]) for (const textOptions of [false,true]) {
+    const check = (bots,settings) => {
+      const bytes=fixture({protocol,client:true,bots,settings,textOptions,players:8});
+      bytes.writeUInt32LE(rate,12);
+      return inspect(bytes,path=>readPerformanceEnvelope(path,protocol,{
+        allowClientView:true,textClientSettingsRate:rate,
+      }));
+    };
+    const envelope=await check(15);
+    assert.equal(envelope.recording_kind,'client-view');
+    assert.equal(envelope.players,8);
+    assert.equal(envelope.bots,undefined);
+    await assert.rejects(check(16),/bot roster/);
+    const teams = n => `[tuning]\nbots=15\nbot_skill=1\nbot_teams=${Array(n).fill('auto').join(',')}\n`;
+    assert.equal((await check(15,teams(15))).players,8);
+    await assert.rejects(check(15,teams(16)),/bot teams/);
+    if (!textOptions) await assert.rejects(check(15,'[tuning]\nbots=14\n'),/bot count differs/);
+  }
+});
+
 test('only the embedded client policy admits the exact capped flag after validating the remaining stream',async()=>{
   const admitted=bytes=>inspect(bytes,path=>readEnvelope(path,{allowClientView:true,allowCappedClientNetwork:true}));
   const client=fixture({client:true,records:[[0,64,4],[1,83,16]]});
@@ -185,7 +206,13 @@ test('Beta 8 uses the complete recorded roster beyond the legacy eight-player en
 });
 
 test('Beta 8 network bot options retain count, skill, team and duplicate validation',async()=>{
-  await assert.rejects(read(fixture({client:true,bots:12})),/bot roster/);
+  for(const bots of [12,15]) {
+    const envelope=await read(fixture({client:true,bots,players:16}));
+    assert.equal(envelope.players,16);
+    assert.equal(envelope.bots,undefined);
+  }
+  await assert.rejects(read(fixture({client:true,bots:16})),/bot roster/);
+  await assert.rejects(read(fixture({network:false,bots:12,players:1})),/bot roster/);
   const cases=[
     ['[tuning]\nbots=3\nbot_skill=2\nbot_teams=auto\n',/bot count differs/],
     ['[tuning]\nbots=4\nbot_skill=5\nbot_teams=auto\n',/bot skill/],

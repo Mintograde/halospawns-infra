@@ -109,7 +109,13 @@ test('Beta 7 uses the complete recorded roster beyond the legacy eight-player en
 });
 
 test('Beta 7 network bot options retain count, skill, team and duplicate validation',async()=>{
-  await assert.rejects(read(fixture({client:true,bots:12})),/bot roster/);
+  for(const bots of [12,15]) {
+    const envelope=await read(fixture({client:true,bots,players:16}));
+    assert.equal(envelope.players,16);
+    assert.equal(envelope.bots,undefined);
+  }
+  await assert.rejects(read(fixture({client:true,bots:16})),/bot roster/);
+  await assert.rejects(read(fixture({network:false,bots:12,players:1})),/bot roster/);
   const cases=[
     ['[tuning]\nbots=3\nbot_skill=2\nbot_teams=auto\n',/bot count differs/],
     ['[tuning]\nbots=4\nbot_skill=4\nbot_teams=auto\n',/bot skill/],

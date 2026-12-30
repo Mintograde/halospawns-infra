@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { open } from 'node:fs/promises';
 import { inflateRawSync } from 'node:zlib';
+import { localBotCount } from '../bot-settings.mjs';
 import { verifyPlayback as verifyBasePlayback } from './film-v2-120.mjs';
 import {recoverInitialRoster, observeDamageOwner} from '../roster-recovery.mjs';
 
@@ -223,29 +224,13 @@ export async function readEnvelope(path, {allowClientView = false, observeRecord
     spans.push([trailer, end]);
     spans.sort((left, right) => left[0] - right[0]);
     for (let index = 1; index < spans.length; index++) assert.ok(spans[index - 1][1] <= spans[index][0], 'Overlapping sections');
-    const bots = words[4] === 13156 ? (await readBlock(file, words[18] + 13152, 4)).readUInt32LE(0) : 0;
-    assert.ok(words[4] === 13152 || (!network && bots > 0 && bots <= 11 && players + bots <= 12),
-      'Invalid Beta 5 bot roster');
     assert.ok(words[20] > 0 && words[20] <= 1024 * 1024, 'Invalid Beta 5 settings size');
     const settings = (await readBlock(file, words[19], words[20])).toString('utf8');
-    const botSettings = new Map();
-    let section = '';
-    for (const line of settings.split(/\r?\n/)) {
-      const heading = line.trim().match(/^\[([^\]]+)\]$/);
-      if (heading) section = heading[1].toLowerCase();
-      const field = line.match(/^\s*(bots|bot_skill|bot_teams)\s*=\s*(.*?)\s*$/i);
-      if (section !== 'tuning' || !field) continue;
-      const key = field[1].toLowerCase();
-      assert.ok(!botSettings.has(key), 'Duplicate Beta 5 bot setting');
-      botSettings.set(key, field[2]);
-    }
-    assert.equal(botSettings.get('bots') ?? '0', String(bots), 'Beta 5 bot count differs from recorded settings');
-    if (bots) {
-      assert.match(botSettings.get('bot_skill') ?? '', /^[0-3]$/, 'Invalid Beta 5 bot skill');
-      const teams = (botSettings.get('bot_teams') ?? '').split(',').map(team => team.trim());
-      assert.ok(teams.length <= 11 && teams.every(team => /^(auto|0|1)$/i.test(team)), 'Invalid Beta 5 bot teams');
-      players += bots;
-    }
+    const marker = words[4] === 13156
+      ? (await readBlock(file, words[18] + 13152, 4)).readUInt32LE(0) : undefined;
+    assert.ok(!network || clientView || marker === undefined, 'Invalid Beta 5 bot roster');
+    const bots = localBotCount(settings, {beta: 5, network, clientView, players, marker});
+    players += bots;
     const text = (start, stop) => head.subarray(start, stop).toString('utf8').split('\0')[0];
     const map = text(128, 256);
     assert.match(map, /^[a-zA-Z0-9_-]+$/, 'Invalid map name');

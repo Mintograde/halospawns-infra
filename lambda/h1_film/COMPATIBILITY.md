@@ -1,5 +1,20 @@
 # H1 Film Compatibility
 
+## Saved bot counts on network clients
+
+Separate Beta 5 clients and embedded Beta 6–9 clients can record a lobby
+setting of 0–15 bots. The network roster determines who played. The worker
+checks the saved count against the binary marker when present, validates the
+skill and team choices for that engine, and also accepts the reviewed text
+settings layouts. Local games still have twelve seats including human players.
+
+Beta 5 and Beta 6 exporter 14 can create extra players from a nonzero client
+setting. For these versions the worker plays a private copy with the unmarked
+options layout and zero lobby bots. It checks that the parsed envelope still
+matches the original and records the copy's hash in the conversion report.
+The original film and its hash identify the source. All input, network, seed
+and sampled world hash checks still apply.
+
 ## Beta 9 client recordings and full rosters
 
 Beta 9 uses different options and variant sizes from Beta 8. Exporter 57

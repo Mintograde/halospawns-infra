@@ -1,5 +1,48 @@
 # H1 film Lambda integration
 
+## Dev client lobby bot counts and seven retries (2026-12-30 UTC)
+
+Dev release `20261230-r1` is active at policy 64 with API 486 and world
+worker 18. The worker image digest is
+`sha256:19a687e4be8ed222a3a0651820d135214ce52fd5046ccbc6226db472a7fad5a3`.
+The isolated build used `20261213-r1` as its immutable base and changed
+only the six runtime files for [saved client bots](COMPATIBILITY.md#saved-bot-counts-on-network-clients).
+It excludes later performance work. The registry, defaults per profile,
+recipes and engine binaries are unchanged.
+
+All 93 retained client exporters produced identical viewer chunks on
+paired recordings with and without 15 saved bots. The isolated release
+passed 344 Node tests, 136 packaged worker tests, 12 initial/full/viewer
+cases including the shorter Worthy, and a separate Beta 5 client. The
+deployed API package accepted all callbacks. Live health verified eight
+profiles and 159 exporter entries.
+
+`atmos workflow promote-dev --file h1-film` updated the two Lambdas and
+the world invocation policy in place. Both `.\scripts\plan.ps1 dev map-processing`
+and `.\scripts\plan.ps1 dev` showed zero resource changes afterward. The
+existing API version output difference was left alone.
+
+The dev operator used the API recovery service to copy the seven pinned
+original versions into linked uploads. The failed records remain intact.
+Each retry has one game, one receipt and a selected revision 20 viewer.
+
+| Replay | Original upload | Processed upload | Playable views |
+| --- | --- | --- | --- |
+| [Prisoner](https://dev.halospawns.com/viewer/replay/35078a0e-cf9c-45a9-a394-3b16eece862a) | `85994ef7-be9f-47c9-a99b-22541c376352` | `1ddb08d4-42be-4505-98b0-6d2c338b9887` | 8/8 |
+| [Alpha Ruins](https://dev.halospawns.com/viewer/replay/3f684261-686e-4159-9391-425e37486b82) | `5d8ac0e2-5d42-42c2-b9f0-7da51f6436f3` | `2d4b14a9-5324-463b-980d-8a797b55064e` | 8/9 |
+| [Hang ’Em High](https://dev.halospawns.com/viewer/replay/3d4a4935-a8b8-432f-a5d4-461426c9702c) | `eb482d14-26e2-44b6-8690-50c3f0480a95` | `66422469-0fce-422d-beae-4a045647b60a` | 6/6 |
+| [Downog](https://dev.halospawns.com/viewer/replay/b3d297e1-f700-49b1-9db3-511b3d31370a) | `eef02fb8-d5f0-4060-917d-34b15689b46c` | `47aeb2d4-0c24-49f9-a058-ef0fbc3322ff` | 2/6 |
+| [Dammy](https://dev.halospawns.com/viewer/replay/224ba56e-34f5-4ac9-a64e-dc8fc30ea481) | `2455192a-8ee5-4206-8895-94d9b829ea5d` | `9352b037-acb8-41a8-9449-f7f81e0d0aee` | 8/8 |
+| [Worthy 04:07:53](https://dev.halospawns.com/viewer/replay/b6b8978d-c837-489d-8ba8-d7f3410ab562) | `229299e0-2fed-4b12-9b81-26a64be40b66` | `c6537d21-7d0e-4308-9065-456fa17c4186` | 8/8 |
+| [Worthy 04:06:57](https://dev.halospawns.com/viewer/replay/42ee07da-303c-4c25-86a7-e08c0a447266) | `490e5d4b-f968-40fc-a20a-b8f22efa8eda` | `3a73e028-7b78-476a-8637-d72c0d0e8cbd` | 7/7 |
+
+All seven affected clients verified. The 47 available views passed 22,692
+sampled checks over 2,721,002 ticks with zero hash or seed mismatches.
+Alpha Ruins has one capped network recording and Downog has four client
+simulation desyncs. Both Worthy games are imports. The history comparison
+preserved all prior rows and added seven conversions, seven receipts and
+seven settings snapshots. The film queue and dead-letter queue drained.
+
 ## Prisoner 50–29, manual dev repair (2026-12-01)
 
 Dev processed recovery upload `0515785c-9f04-5b32-8dd0-03c7152379c9` under
@@ -67,6 +110,19 @@ POVs still desynchronized. PriMe's and DeLonte's Chillout POVs still had
 one extra slot each from a recorder join. The candidate list and those three
 exceptions are in `.build/opening-client-join/other-replays.csv` and
 `.build/opening-client-join/reviewed-exceptions.csv`.
+
+The follow-up dev reprocess recovered all 112 listed client POVs across
+100 additional matches. All 7,249,814 client frames passed simulation with
+60,473 matching recorded hashes. The 363 previously playable tracks in those
+matches still verify. The 2,353 other H1 replays retained their selections.
+Six client tracks in the rebuilt matches still report pre-existing desyncs.
+Per-POV results are in `.build/opening-join-backfill/verified-replays.csv`.
+
+All 14 previously published clip URLs still serve their replay assets.
+Versioned storage retains all 53 original clip products.
+Lan Donkey's Dammy clip now uses his recovered client track. M's Overflow
+recording resolved two sniper kills as zoomed. Match scores, graphs and
+occupancy data stayed the same for all 100 games.
 
 Publication used `scripts/complete-h1-film-publication.ps1 -Tag 20261130-r1
 -CorpusPath .build/opening-client-join/corpus.json`. The scoped

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { open } from 'node:fs/promises';
 import { inflateRawSync } from 'node:zlib';
+import { localBotCount } from '../bot-settings.mjs';
 import { verifyPlayback as verifyBasePlayback } from './film-v2-120.mjs';
 import {classifyNetworkHost,readHostRosterEvidence} from '../network-host.mjs';
 import {observeDamageOwner} from '../roster-recovery.mjs';
@@ -248,34 +249,12 @@ export async function readEnvelope(path, {allowClientView = false,botAwareHost =
     spans.push([trailer, end]);
     spans.sort((left, right) => left[0] - right[0]);
     for (let index = 1; index < spans.length; index++) assert.ok(spans[index - 1][1] <= spans[index][0], 'Overlapping sections');
-    const configuredBots = words[4] === 13360 ? (await readBlock(file, words[18] + 13356, 4)).readUInt32LE(0) : 0;
-    assert.ok(words[4] === 13356 || (configuredBots > 0 && configuredBots <= 11
-      && (network || players + configuredBots <= 12)),
-      'Invalid Beta 7 bot roster');
-    // record_begin preserves the local lobby setting even on a network client.
-    // blampc_bots_create_players returns before spawning on network playback;
-    // the recorded network roster already describes the actual participants.
-    const bots = network ? 0 : configuredBots;
     assert.ok(words[20] > 0 && words[20] <= 1024 * 1024, 'Invalid Beta 7 settings size');
     const settings = (await readBlock(file, words[19], words[20])).toString('utf8');
-    const botSettings = new Map();
-    let section = '';
-    for (const line of settings.split(/\r?\n/)) {
-      const heading = line.trim().match(/^\[([^\]]+)\]$/);
-      if (heading) section = heading[1].toLowerCase();
-      const field = line.match(/^\s*(bots|bot_skill|bot_teams)\s*=\s*(.*?)\s*$/i);
-      if (section !== 'tuning' || !field) continue;
-      const key = field[1].toLowerCase();
-      assert.ok(!botSettings.has(key), 'Duplicate Beta 7 bot setting');
-      botSettings.set(key, field[2]);
-    }
-    assert.equal(botSettings.get('bots') ?? '0', String(configuredBots), 'Beta 7 bot count differs from recorded settings');
-    if (configuredBots) {
-      assert.match(botSettings.get('bot_skill') ?? '', /^[0-3]$/, 'Invalid Beta 7 bot skill');
-      const teams = (botSettings.get('bot_teams') ?? '').split(',').map(team => team.trim());
-      assert.ok(teams.length <= 11 && teams.every(team => /^(auto|0|1)$/i.test(team)), 'Invalid Beta 7 bot teams');
-      players += bots;
-    }
+    const marker = words[4] === 13360
+      ? (await readBlock(file, words[18] + 13356, 4)).readUInt32LE(0) : undefined;
+    const bots = localBotCount(settings, {beta: 7, network, clientView, players, marker});
+    players += bots;
     const text = (start, stop) => head.subarray(start, stop).toString('utf8').split('\0')[0];
     const map = text(128, 256);
     assert.match(map, /^[a-zA-Z0-9_-]+$/, 'Invalid map name');
