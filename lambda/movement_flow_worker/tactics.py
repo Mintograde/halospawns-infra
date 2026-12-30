@@ -26,11 +26,16 @@ def point(p):
 
 
 class SpawnItems:
-    """Follow each observed pad spawn until it moves, disappears or is held."""
+    """Track pad availability separately from the first ground-to-inventory transfer."""
 
     def __init__(self, raw, fps):
         self.launchers = {}
         self.pickups = set()
+        # The native interval follows the same object even when a blast moves it.
+        # Only a holder observed at its exclusive end can take this spawn. A gap,
+        # disappearance or later drop cannot create a second opportunity.
+        self.first_pickups = {(end, handle) for _, code, handle, _, end in raw["placements"]
+                              if code == 4}
         self.first_moves = set()
         remaining = {(code, handle): (start, pos, end)
                      for start, code, handle, pos, end in raw["placements"]}
@@ -52,7 +57,7 @@ class SpawnItems:
                     or (code in (4, 8) and 0.08 <= horizontal <= 0.10 and 0.01 <= dz <= 0.02)
                 ):
                     continue
-            # Even an unattributed or slow displacement consumes the spawn.
+            # Even an unattributed or slow displacement ends pad availability.
             del remaining[key]
             if dist(origin, pad) <= 0.15:
                 self.first_moves.add((frame, code, handle))
@@ -227,7 +232,9 @@ def item_rows(inputs, raw, world):
         row = dict(kind="pickup", item=item, slot=slot, at=alive[2], t=tick,
                    path=world.route(slot, tick, alive[:2]))
         if item == "rockets":
-            row["on_pad"] = (tick // world.stride, alive[5]) in world.spawn_items.pickups
+            transfer = (tick // world.stride, alive[5])
+            row["on_pad"] = transfer in world.spawn_items.pickups
+            row["first_pickup"] = transfer in world.spawn_items.first_pickups
         rows.append(row)
     for frame, code, pad in raw["cycles"]:
         t = frame * world.stride

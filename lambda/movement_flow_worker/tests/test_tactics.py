@@ -138,6 +138,26 @@ class TacticsTests(TestCase):
         raw["placements"][1][0] = raw["cycles"][1][0] = 305
         self.assertEqual(approaches(), ([True, False], []))
 
+    def test_first_launcher_holder_follows_the_spawn_across_movement_but_never_a_drop(self):
+        for rate, stride in ((30, 1), (120, 1), (120, 4)):
+            with self.subTest(rate=rate, stride=stride):
+                e, raw = fixture(rate)
+                pad, away = [1, 0, 1], [5, 0, 1]
+                raw["placements"] = [[0, 4, 41, pad, 60], [0, 4, 42, away, 60],
+                                     [90, 4, 43, pad, 105], [120, 4, 44, pad, 150]]
+                raw["moves"] = [[10, 4, 41, pad, [3, 0, 1]], [12, 4, 41, [3, 0, 1], away]]
+                raw["players"] = [player(0), player(0, 1), player(60, x=5, rocket=41),
+                                  player(60, 1, rocket=42), player(70), player(70, 1),
+                                  player(80, 1, rocket=41),  # new holder after a drop
+                                  player(106, rocket=43),  # disappeared before the transfer
+                                  player(150, rocket=44), player(160, body=3, rocket=45)]
+                rows, _ = tactics.item_rows(e, raw, tactics.World(raw, e, stride))
+                self.assertEqual([(r["t"], r["slot"], r["first_pickup"], r["on_pad"])
+                                  for r in rows if r["kind"] == "pickup"],
+                                 [(60*stride, 0, True, False), (60*stride, 1, True, True),
+                                  (80*stride, 1, False, False), (106*stride, 0, False, False),
+                                  (150*stride, 0, True, True)])
+
     def test_initial_weapon_settling_and_second_blast_during_travel(self):
         pad, rest = [0, 0, 0], [.08, -.035, .014]
         raw = dict(placements=[[0, 4, 1, pad, 500]],

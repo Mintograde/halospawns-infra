@@ -197,7 +197,7 @@ def game_products(job, directory, formats):
         options["VersionId"] = source["version"]
     source_revision = (job["revision"].removesuffix(".paths1").removesuffix(".situations1")
                        .removesuffix(".score1").removesuffix(".tactics1").removesuffix(".tactics2")
-                       .removesuffix(".tactics3").removesuffix(".tactics4"))
+                       .removesuffix(".tactics3").removesuffix(".tactics4").removesuffix(".tactics5"))
     source_hash, _, recipe = source_revision.partition(".")
     require(HASH.fullmatch(source_hash), "invalid source hash")
     playback = source["playback"] or {"tick_rate": 30, "source_tick_rate": 30}
@@ -228,9 +228,11 @@ def game_products(job, directory, formats):
             return [clock[0], pinned, *clock[2:]]
         return clock
 
-    def inputs(fmt):
+    def inputs(fmt, *, native=False):
         if fmt == "tactics":
-            return [tactics.SCHEMA, "tactics4", evidence, job["tactical"]]
+            # The new first-pickup join uses the existing ground intervals.
+            # Reuse the verified host observations, never the older item layer.
+            return [tactics.SCHEMA, "tactics4" if native else "tactics5", evidence, job["tactical"]]
         return job["score_evidence"] if fmt == "score" else evidence if fmt == "situations" else None
     exact = {fmt: "games/products/" + fingerprint([fmt, source_hash, source["size_bytes"],
              source["manifest_sha256"], cache_clock(fmt), inputs(fmt)])
@@ -249,7 +251,7 @@ def game_products(job, directory, formats):
         # Reservoir priorities depend on the container hash. Reuse only the
         # unseeded native visits when a reparse changes the surrounding match.
         native_keys = {fmt: "games/host/" + fingerprint([fmt, host_hash, size, cache_clock(fmt),
-                       inputs(fmt)]) for fmt in pending}
+                       inputs(fmt, native=True)]) for fmt in pending}
         documents = {}
         missing = []
         for fmt, data in zip(pending, pool.map(lambda k: cache.read(k, 16 << 20), native_keys.values()), strict=True):
