@@ -225,9 +225,24 @@ Both post-deployment plan commands passed with no changes. The film and
 dead-letter queues were empty after the recut. [API release](https://github.com/Mintograde/halospawns-api/actions/runs/46186163003)
 and [viewer release](https://github.com/Mintograde/halospawns-svelte/actions/runs/46185635780).
 
-## Dev batch capacity (2026-11-28)
+## Dev batch capacity (2026-12-31 UTC)
 
-The dev film queue admits 16 conversions at a time. Each can dispatch up to
+Dev now accepts eight concurrent film queue deliveries, down from 16 after
+a 61-film upload coincided with database pool timeouts. Batch size stays at
+one. The parent still reserves 50 slots for all invocation sources. Each film
+can dispatch up to eight worlds and the shared world reservation remains 128.
+The queue limit protects the API during concurrent completion callbacks.
+
+The dev app API dashboard includes the `database-pressure` alarm. Check
+`database_pressure` events in its Lambda logs alongside Gateway latency,
+queue age and database checkout errors during the next large upload. Two
+saturation samples in one minute trip the alarm. A normal burst can defer
+optional work without tripping the alarm. Notification delivery depends on
+confirmed subscriptions to the existing app API topic.
+
+## Earlier dev batch capacity (2026-11-28)
+
+The dev film queue admitted 16 conversions at a time. Each could dispatch up to
 eight embedded worlds to a shared reservation of 128. The film function has
 50 slots reserved across queue and direct invocations. Each queue delivery
 contains one film. The parent invokes world worker version 5. After the

@@ -194,6 +194,7 @@ locals {
   )
 
   app_api_alarm_names = {
+    database_pressure               = "${var.project}-${var.environment}-app-api-database-pressure"
     gateway_5xx                     = "${var.project}-${var.environment}-app-api-gateway-5xx"
     gateway_integration_latency_p95 = "${var.project}-${var.environment}-app-api-gateway-integration-latency-p95"
     lambda_duration_maximum         = "${var.project}-${var.environment}-app-api-lambda-duration-maximum"
@@ -238,6 +239,40 @@ resource "aws_sns_topic_subscription" "app_api_alerts" {
   topic_arn = aws_sns_topic.app_api_alerts[0].arn
   protocol  = each.value.protocol
   endpoint  = each.value.endpoint
+}
+
+resource "aws_cloudwatch_log_metric_filter" "database_pressure" {
+  count = local.app_api_observability_enabled ? 1 : 0
+
+  name           = local.app_api_alarm_names.database_pressure
+  log_group_name = local.app_api_lambda_log_group_name
+  # Lambda text logging prefixes structured events with timestamp and request ID.
+  pattern = "\"database_pressure\" \"saturated_now\""
+
+  metric_transformation {
+    namespace     = "Halospawns/${var.environment}"
+    name          = "DatabasePressure"
+    value         = "1"
+    default_value = 0
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "database_pressure" {
+  count = local.app_api_observability_enabled ? 1 : 0
+
+  alarm_name          = local.app_api_alarm_names.database_pressure
+  alarm_description   = "At least two worker probes in one minute found 10 busy database sessions or took a second. Inspect database_pressure events and Supavisor checkouts."
+  namespace           = "Halospawns/${var.environment}"
+  metric_name         = "DatabasePressure"
+  statistic           = "Sum"
+  period              = 60
+  evaluation_periods  = 1
+  threshold           = 2
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.app_api_alerts[0].arn]
+  ok_actions          = [aws_sns_topic.app_api_alerts[0].arn]
+  tags                = var.tags
 }
 
 resource "aws_cloudwatch_metric_alarm" "gateway_5xx" {
