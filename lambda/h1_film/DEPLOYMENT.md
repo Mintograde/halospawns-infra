@@ -1,5 +1,49 @@
 # H1 film Lambda integration
 
+## Dev Team Slayer departures and returns (2027-01-02 UTC)
+
+Dev uses `20270102-r1` at policy 65 with API 505 (`d28f429`), site
+`734db90` and world worker 19. The image digest is
+`sha256:ba664f11e758e4e911dcfad308e8cf7b040a08b1fc782b7fc1334f43305fc6af`.
+The release used the immutable `20261230-r1` image, the encoder sources
+at `a88687e` and the [appearance changes](README.md#host-departures-and-returns)
+from `d7f83e0`. The isolated build carried the roster observer into the
+installed runtime and retained the earlier roster audit. This excludes
+the separate performance changes in `944fc5e`. The engine inventory and
+processing recipes are unchanged.
+
+The staged worker passed 346 Node tests, 136 Python tests and 105 Rust
+tests. The optional projection benchmark was skipped. All 12 packaged
+films passed initial conversion, full reparse, viewer rebuild and receipt
+retry checks. The separate client test passed. The deployed API package
+accepted the callbacks. The exact game also passed 569 hash checks offline.
+
+`atmos workflow promote-dev --file h1-film` updated both worker Lambdas and
+the world invocation policy in place. Afterward both
+`.\scripts\plan.ps1 dev map-processing` and `.\scripts\plan.ps1 dev`
+showed zero resource changes. The API version output difference remained
+unapplied.
+
+The dev AWS operator requested one unforced full reparse of
+[the Hang 'Em High Pro game](https://dev.halospawns.com/games/0066c270-c693-4c87-9dbf-5ee3cc5fb88e).
+The API preflight passed all nine checks against replay
+`3dd2a489-f399-418e-a301-7c2ecd78a967`. Attempt
+`931bf053-30a8-5919-bbb3-464e845a5eb7` succeeded and selected request
+sequence 1. The operator audit records the AWS principal, reviewed snapshot
+and frozen job. History comparison preserved all earlier fingerprints
+and showed one additional receipt and one additional settings snapshot.
+
+The deployed site commit rendered the dev API records in a local component
+test. HaNz left at 4:37 and returned at 5:02. The four displayed rows
+retain five source participants. His appearances earned 13 and 12 points
+and recorded 50/136 and 53/140 shots. The team chart matched all 86
+kills, held at Blue 29–17 during the absence and finished at Blue 50–36.
+The roster remains ineligible for stable-roster totals.
+
+The selected viewer was byte-identical to its predecessor. The host and
+clients 0, 1 and 3 decoded all 118 chunks. Client 2 retained its recorded
+`simulation_desync` status. Both film queues were empty after completion.
+
 ## Dev client lobby bot counts and seven retries (2026-12-30 UTC)
 
 Dev release `20261230-r1` is active at policy 64 with API 486 and world
