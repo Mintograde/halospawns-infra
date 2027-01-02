@@ -21,7 +21,7 @@ import {buildSniperKills, samplesBeforeMismatch, verifyShooterSources} from './s
 import {ClientDesync,completedClientDesync,canVerifyRejectedClient,clientDesyncEvidence} from './client-desync.mjs';
 import {ClientRosterMismatch,completedClientRosterMismatch} from './client-roster.mjs';
 import {inspectMatchFilm,matchFilmPolicy} from './match-film.mjs';
-import {rosterAudit} from './stats-roster.mjs';
+import {observeHostRoster, rosterAudit} from './stats-roster.mjs';
 import {buildGameplayMetrics} from './gameplay-source.mjs';
 import {buildStuckGrenades, STUCK_EXPORTER} from './stuck-grenades.mjs';
 import {applySniperFeed} from './kill-feed.mjs';
@@ -75,7 +75,9 @@ async function convertAttempt(options, opening) {
     assert.ok(values['source-viewer-only'] && !values.analytics && analyticsRevision === 2,
       'Client view is a viewer-only track; authoritative analytics are host-owned');
   }
+  const hostRoster = values.analytics && analyticsRevision >= 4 && !values['client-view'] ? observeHostRoster() : null;
   const envelopeOptions={allowClientView:Boolean(values['client-view']),
+    observeRosterChange:hostRoster?.observe,
     exporterRevision:values['exporter-revision'] === undefined ? undefined : Number(values['exporter-revision']),
     allowMissingTextSettingsId:Boolean(values.verifiedClientHost?.match_check),
     textClientSettingsRate:values['embedded-match'] === true
@@ -431,6 +433,8 @@ async function convertAttempt(options, opening) {
       assert.equal(encoding.analytics.ticks, Math.ceil(statisticsTicks / stride));
       assert.equal((await stat(path)).size, encoding.analytics.size_bytes);
       report.analytics = { ...encoding.analytics, sha256: await sha256(path) };
+      const appearances = hostRoster?.appearances(envelope, encoding, filmHash);
+      if (appearances) report.h1film_appearances = appearances;
       if (firstRosterChange !== undefined) {
         const endTick = end ?? envelope.ticks;
         report.stats_roster = rosterAudit(envelope, filmHash, 0, endTick, firstRosterChange >= endTick);

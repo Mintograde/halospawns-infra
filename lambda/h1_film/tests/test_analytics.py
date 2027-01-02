@@ -274,6 +274,7 @@ class H1AdaptationTests(unittest.TestCase):
             "suicides": 0,
             "team_kills": 0,
             "score": 0,
+            "shots_fired": 136,
             "shots_hit": 3,
         }
         parsed = Parsed(
@@ -289,6 +290,7 @@ class H1AdaptationTests(unittest.TestCase):
                         "suicides": 0,
                         "betrayals": 0,
                         "score": None,
+                        "shots_fired": 0,
                     },
                 }
             ],
@@ -314,6 +316,7 @@ class H1AdaptationTests(unittest.TestCase):
         )
         self.assertEqual(result.game["map_id"], binding["map_id"])
         self.assertEqual(result.participants[0]["stats"]["score"], 0)
+        self.assertEqual(result.participants[0]["stats"]["shots_fired"], 136)
         self.assertEqual(result.participants[0]["stats"]["shots_hit"], 3)
         self.assertNotIn("game.host_style", result.facts["game"])
         self.assertEqual(result.metadata["h1_film"]["analytics_tick_rate"], 30)

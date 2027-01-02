@@ -293,6 +293,10 @@ def adapt_parsed_replay(parsed: Any, *, report: dict, encoding: dict) -> Any:
         # The common parser's legacy score fallback treats zero as absent.
         if "score" in counters:
             player["stats"]["score"] = counters["score"]
+        # A participant can leave before the final roster snapshot. The
+        # shared parser sums shot deltas, but H1 has both exact counters.
+        if "shots_fired" in counters:
+            player["stats"]["shots_fired"] = counters["shots_fired"]
         if "shots_hit" in counters:
             player["stats"]["shots_hit"] = counters["shots_hit"]
         player["metadata"].pop("local_player", None)

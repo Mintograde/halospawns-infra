@@ -123,7 +123,9 @@ async function inspectNetwork(file, offset, size, firstTick, ticks, players, loc
       }
       if (tick === 0 && (type === 4 || type === 7)) initialRosterChanged = true;
       if (type === 6 || type === 7) rosterChanged = true;
-      if (type === 4 || type === 6 || type === 7) recoveryContext.observeRosterChange?.(tick);
+      if (type === 4 || type === 6 || type === 7) {
+        recoveryContext.observeRosterChange?.(tick, type, raw.subarray(position + 8, position + 8 + length));
+      }
       if (type === 2 && tick < firstTick + ticks) observeDamageOwner(owners, raw.subarray(position+8,position+8+length),tick);
       if (type === 7) {
         const handle = raw.readUInt32LE(position + 8), slot = handle & 65535;

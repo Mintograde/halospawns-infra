@@ -910,6 +910,9 @@ def build_products(job, film, directory, work, deadline, source_metadata):
         )
         roster = json.loads(roster_path.read_text())
     payload.setdefault("metadata", {})["stats_roster"] = roster
+    if appearances := report.get("h1film_appearances"):
+        require(not roster["stable"] and appearances["source_sha256"] == source["sha256"])
+        payload["metadata"]["h1film_appearances"] = appearances
     if proof["analytics_revision"] >= 3:
         native = encoding["native_analytics"]
         validate_schema("native-analytics", native)

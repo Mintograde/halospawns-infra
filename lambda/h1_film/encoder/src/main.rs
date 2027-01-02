@@ -102,6 +102,18 @@ impl Request {
     }
 }
 
+// Participant ids are per handle. Keep source-clock bounds independently of
+// the 30 Hz sampling lattice and of the physical seats in the network log.
+#[derive(serde::Serialize)]
+struct Appearance {
+    start_tick: usize,
+    end_tick_exclusive: usize,
+    initial_score: Option<i64>,
+    team_index: Option<i64>,
+    name: Value,
+    contiguous: bool,
+}
+
 #[derive(Default)]
 struct Observations {
     source_rate: u32,
@@ -116,6 +128,7 @@ struct Observations {
     max_deaths: u64,
     previous: BTreeMap<u64, counters::Counters>,
     initial_counters: BTreeMap<u64, counters::Counters>,
+    appearances: BTreeMap<u64, Appearance>,
     last_body: BTreeMap<u64, i64>,
     body_replacements: usize,
     events: Vec<ObservedEvent>,
@@ -294,6 +307,18 @@ impl Observations {
             if postgame {
                 continue;
             }
+            let appearance = self.appearances.entry(id).or_insert_with(|| Appearance {
+                start_tick: ordinal,
+                end_tick_exclusive: ordinal,
+                initial_score: player["score"].as_i64(),
+                team_index: player["team"].as_i64(),
+                name: player["name"].clone(),
+                contiguous: true,
+            });
+            appearance.contiguous &= appearance.end_tick_exclusive == ordinal
+                && appearance.team_index == player["team"].as_i64()
+                && appearance.name == player["name"];
+            appearance.end_tick_exclusive = ordinal + 1;
             // Observe counters at 120 Hz before decimation; do not guess killer/victim pairs.
             let counters = counters::Counters::from_player(
                 player,
@@ -422,6 +447,31 @@ impl Observations {
         }
         Ok(())
     }
+    // The viewer uses the recorded final roster. The private analytics source
+    // also needs the departed handles so metadata_for_source_ticks can attach
+    // their accumulated deltas (in particular shots_by_tick).
+    fn retain_departed_metadata(&mut self) {
+        let Some(players) = self
+            .final_meta
+            .get_mut("players")
+            .and_then(Value::as_object_mut)
+        else {
+            return;
+        };
+        for (id, appearance) in &self.appearances {
+            players.entry(id.to_string()).or_insert_with(|| {
+                let counters = &self.previous[id];
+                json!({
+                    "name": appearance.name, "team": appearance.team_index,
+                    "damage_dealt": counters["damage_dealt"],
+                    "damage_received": counters["damage_received"],
+                    "camo_count": counters["camo_count"],
+                    "overshield_count": counters["overshield_count"]
+                })
+            });
+        }
+    }
+
     fn metadata(
         &self,
         request: &Request,
@@ -661,6 +711,9 @@ fn encode(request_path: &Path, directory: &Path) -> Result<(), Box<dyn Error>> {
         .transpose()?;
     let analytics = analytics
         .map(|writer| {
+            if request.analytics_revision >= 4 {
+                observations.retain_departed_metadata();
+            }
             writer.finish(
                 &observations.metadata_for_source_ticks(
                     &request,
@@ -727,6 +780,7 @@ fn encode(request_path: &Path, directory: &Path) -> Result<(), Box<dyn Error>> {
         "body_handle_replacements":observations.body_replacements,
         "game_type":observations.final_meta.get("game_type"), "has_teams":observations.final_meta.get("has_teams"),
         "initial_counters":observations.initial_counters,
+        "appearances":observations.appearances,
         "final_counters":observations.previous, "zstd_level":request.zstd_level,
         "wall_seconds":started.elapsed().as_secs_f64(), (source_key):high,"30hz":low});
     fs::write(
@@ -901,6 +955,38 @@ mod observation_tests {
             json!({"current_tick":0,"players":[{"player_index":0,"deaths":0}],"objects":[]});
         let error = observations.observe(&mut tick, 0, 1).unwrap_err();
         assert!(error.to_string().contains("metadata budget"));
+    }
+
+    #[test]
+    fn departed_shots_survive_in_analytics_without_changing_the_viewer_roster() {
+        let request: Request = serde_json::from_value(json!({"ticks":5,"players":1,"map":"dread",
+            "replay_id":"departed","recorded_at":"2026-10-03T00:00:00Z"}))
+        .unwrap();
+        let mut obs = Observations::default();
+        for i in 0..5 {
+            let mut tick =
+                json!({"current_tick":i,"objects":[],"players":[],"game_meta":{"players":{}}});
+            if i != 2 {
+                let id = usize::from(i > 2);
+                tick["players"] = json!([{"player_index":id,"name":"A","team":1,
+                    "score":if id == 0 {0} else {13},"shots_fired":i % 3}]);
+                tick["game_meta"]["players"][id.to_string()] = json!({"name":"A","team":1});
+            }
+            obs.observe(&mut tick, i, 1).unwrap();
+        }
+        let viewer = obs.metadata(&request, 1).unwrap();
+        assert!(viewer["game_meta"]["players"].get("0").is_none());
+        assert_eq!(obs.appearances[&0].end_tick_exclusive, 2);
+        assert_eq!(obs.appearances[&1].start_tick, 3);
+        assert_eq!(obs.appearances[&1].initial_score, Some(13));
+        obs.retain_departed_metadata();
+        let analytics = obs.metadata_for_source_ticks(&request, 4, 5).unwrap();
+        for id in ["0", "1"] {
+            assert_eq!(
+                analytics["game_meta"]["players"][id]["shots_by_tick"]["1"],
+                1.0
+            );
+        }
     }
 
     #[test]

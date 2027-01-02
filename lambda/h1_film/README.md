@@ -210,6 +210,28 @@ semantics and remaining exporter gaps are in
 [COMPATIBILITY.md](COMPATIBILITY.md#native-analytics-revision-3); release and
 reparse details are in [DEPLOYMENT.md](DEPLOYMENT.md).
 
+## Host departures and returns
+
+For analytics revisions 4 and 5 the encoder retains departed participants'
+last counters and metric deltas in the private analytics source. It does
+this after writing the viewer. Both shot totals come from the final counters
+for each handle, even when the final roster omits it.
+
+An initial or full host callback can also include `metadata.h1film_appearances`
+version 1 alongside `stats_roster`. The worker matches the recorded network
+seat changes to consecutive source frames before sampling. The tick when the
+player disappears is the exclusive `leave_tick`. The earlier quit request
+can precede further gameplay. A null leave means the handle stayed through
+the result. `initial_score` is the first observed reading for that handle.
+Some hosts carry the previous occupant's score into a reused seat.
+
+Require a recorded start and result, a bot-free host, fixed teams and
+agreement between the network and simulation. Missing or contradictory
+evidence leaves this optional document out. Preserve separate participant
+slots and the unstable roster flag. Viewer-only rebuilds leave statistics
+unchanged. Historical games require a separately authorized full reparse
+to gain the new evidence.
+
 ## Validation
 
 ```powershell
